@@ -2379,9 +2379,6 @@
                   </div>
                 </div>
               </div>
-              <button onclick="openMapPinModal('${b.id}')" class="text-xs text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full shrink-0">
-                <i class="fa-solid fa-location-dot text-[#D96B43] mr-1"></i>標記位置
-              </button>
             </div>
 
             ${sashiireEntries.length > 0 ? `
@@ -2399,7 +2396,10 @@
             ` : ''}
 
             <div class="space-y-3">
-              ${items.map(it => {
+              ${items.filter(it => {
+                const reqSum = Object.values(it.orders || {}).reduce((s, o) => s + (o.req || 0), 0);
+                return reqSum > 0;
+              }).map(it => {
                 const totalReq = Object.values(it.orders || {}).reduce((s, o) => s + (o.req || 0), 0);
                 const totalBought = Object.values(it.orders || {}).reduce((s, o) => s + (o.bought || 0), 0);
                 const isExpanded = !!state.expandedRunItems[it.id];
