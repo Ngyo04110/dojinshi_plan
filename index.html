@@ -1343,7 +1343,10 @@
     }
 
     function isBoothAllDone(b) {
-      const items = Object.values((b && b.items) || {});
+      const items = Object.values((b && b.items) || {}).filter(it => {
+        const reqSum = Object.values(it.orders || {}).reduce((s, o) => s + (o.req || 0), 0);
+        return reqSum > 0;
+      });
       return items.length > 0 && items.every(it => isItemDimmed(it));
     }
 
@@ -2125,7 +2128,11 @@
         ? state.sortMode
         : (state.activeRunner !== 'all' ? state.activeRunner : null);
       const cards = document.querySelectorAll('.booth-card');
-      const newIds = Array.from(cards).map(c => c.dataset.boothId).filter(Boolean);
+      const visibleIds = Array.from(cards).map(c => c.dataset.boothId).filter(Boolean);
+      const prevAllIds = getSortedBooths(ev, runner || 'all').map(b => b.id);
+      const hiddenIds = prevAllIds.filter(id => !visibleIds.includes(id));
+      const newIds = [...visibleIds, ...hiddenIds];
+
       if (runner) {
         if (!state.runnerOrders[ev.id]) state.runnerOrders[ev.id] = {};
         state.runnerOrders[ev.id][runner] = newIds;
@@ -2422,7 +2429,14 @@
         `;
       }
 
-      const booths = getSortedBooths(currentEv, state.activeRunner);
+      const allSortedBooths = getSortedBooths(currentEv, state.activeRunner);
+      const booths = allSortedBooths.filter(b => {
+        const items = getSortedItems(b);
+        return items.some(it => {
+          const reqSum = Object.values(it.orders || {}).reduce((s, o) => s + (o.req || 0), 0);
+          return reqSum > 0;
+        });
+      });
       const pendingBooths = booths.filter(b => !isBoothAllDone(b));
 
       html += `
