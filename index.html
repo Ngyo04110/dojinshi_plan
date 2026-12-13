@@ -1005,7 +1005,8 @@
         const boothCard = document.querySelector(`.booth-card[data-booth-id="${boothId}"]`);
         if (boothCard) {
           const itemCard = boothCard.querySelector(`[data-edit-item-id="${itemId}"]`);
-          if (itemCard && !state.editingItems[itemId]) {
+          if (!itemCard) return false;
+          if (!state.editingItems[itemId]) {
             const imgSlot = itemCard.querySelector('.edit-item-img-slot');
             if (imgSlot) {
               const imgSizeClass = state.editSideBySide
@@ -1026,6 +1027,9 @@
       if (!ev || !booth) return false;
       const boothCard = document.querySelector(`.booth-card[data-booth-id="${boothId}"]`);
       if (!boothCard) return false;
+      const isDomEditing = !!boothCard.querySelector(`#edit-b-code-${boothId}`);
+      const isStateEditing = !!state.editingBooths[boothId];
+      if (isDomEditing || isStateEditing) return false;
       const mapSlot = boothCard.querySelector('.booth-map-img-slot');
       if (mapSlot) {
         const mode = state.currentTab === 'run' ? state.runImageMode : state.itemImageMode;
