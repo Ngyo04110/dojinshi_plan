@@ -71,9 +71,6 @@
         <span id="sync-status" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium transition-all shrink-0">
           <i class="fa-solid fa-cloud-check mr-1"></i>準備中
         </span>
-        <button id="btn-manual-sync" onclick="manualReconnectAndSave()" class="text-[11px] px-2 py-0.5 rounded-full bg-white border border-gray-300 text-gray-700 font-bold shadow-sm active:bg-gray-100 shrink-0">
-          <i class="fa-solid fa-rotate mr-1 text-[#4A7C6F]"></i>重連並儲存
-        </button>
       </div>
       <div id="last-saved-time" class="text-[10px] text-gray-500 pl-0.5">最後儲存時間：尚未儲存</div>
     </div>
@@ -304,19 +301,15 @@
       safeSetStorage(LOCAL_PENDING_TS_KEY, '0');
     }
 
-    function updateManualSyncButtonState() {
-      const btn = document.getElementById('btn-manual-sync');
-      if (!btn) return;
-      if (useFirebase && !hasCloudInitialLoadCompleted) {
-        btn.disabled = true;
-        btn.classList.add('opacity-50', 'cursor-not-allowed');
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1 text-gray-400"></i>等待雲端載入`;
-      } else {
-        btn.disabled = false;
-        btn.classList.remove('opacity-50', 'cursor-not-allowed');
-        btn.innerHTML = `<i class="fa-solid fa-rotate mr-1 text-[#4A7C6F]"></i>重連並儲存`;
-      }
+    let explicitDeleteAllowedUntil = 0;
+    function markExplicitDeleteIntent(durationMs = 8000) {
+      explicitDeleteAllowedUntil = Date.now() + durationMs;
     }
+    function isExplicitDeleteAllowed() {
+      return Date.now() <= explicitDeleteAllowedUntil;
+    }
+
+    function updateManualSyncButtonState() {}
 
     async function forcePullFromCloud() {
       if (!useFirebase || !db) return alert('目前為單機模式，無雲端資料可下載。');
@@ -622,26 +615,12 @@
 
           if (hasPendingLocalChanges) {
             const currentPayload = getPersistablePayload();
-            const currentStats = countDataStats(currentPayload);
 
             if (!hasAnyMeaningfulData(currentPayload) && cloudMeaningful) {
               clearPendingFlag();
               applyLoadedData(val);
               await persistStateLocally(false);
               updateSyncBadge('synced', '已同步雲端資料');
-              render();
-              return;
-            }
-
-            if (cloudMeaningful && (
-              (cloudStats.updatedAt > 0 && currentStats.updatedAt > 0 && cloudStats.updatedAt >= currentStats.updatedAt) ||
-              (cloudStats.boothsCount > currentStats.boothsCount) ||
-              (cloudStats.boothsCount === currentStats.boothsCount && cloudStats.itemsCount === currentStats.itemsCount && cloudStats.imagesCount > currentStats.imagesCount)
-            )) {
-              clearPendingFlag();
-              applyLoadedData(val);
-              await persistStateLocally(false);
-              updateSyncBadge('synced', '已自動同步雲端最新進度');
               render();
               return;
             }
@@ -879,6 +858,10 @@
     function queuePartialCloudUpdate(relPath, value) {
       if (!useFirebase || !db) return;
       const cleanPath = String(relPath || '').replace(/^\/+|\/+$/g, '');
+      if (value === null && !isExplicitDeleteAllowed()) {
+        console.warn('已攔截非明確刪除的雲端節點清空:', cleanPath);
+        return;
+      }
       const fullPath = cleanPath ? `doujinPlanner/${cleanPath}` : 'doujinPlanner';
       pendingPartialPaths.set(fullPath, sanitizeForFirebase(value));
       pendingPartialPaths.set('doujinPlanner/updatedAt', Date.now());
@@ -1152,6 +1135,19 @@
         return;
       }
 
+      if (!allowEmptyOverwrite && !isExplicitDeleteAllowed() && (lastKnownCloudStats.eventsCount > 0 || lastKnownCloudStats.boothsCount > 0 || lastKnownCloudStats.itemsCount > 0)) {
+        if (
+          localStats.eventsCount < lastKnownCloudStats.eventsCount ||
+          localStats.boothsCount < lastKnownCloudStats.boothsCount ||
+          localStats.itemsCount < lastKnownCloudStats.itemsCount
+        ) {
+          clearPendingFlag();
+          updateSyncBadge('error', '已攔截非刪除縮水寫入');
+          console.warn('偵測到非刪除操作的資料量縮水，已阻止覆蓋雲端資料', { localStats, lastKnownCloudStats });
+          return;
+        }
+      }
+
       if (!allowEmptyOverwrite && (lastKnownCloudStats.eventsCount > 0 || lastKnownCloudStats.boothsCount > 0)) {
         if (localStats.eventsCount === 0 || (lastKnownCloudStats.boothsCount > 0 && localStats.boothsCount === 0)) {
           clearPendingFlag();
@@ -1202,22 +1198,6 @@
           console.warn('雲端背景同步暫時失敗，已保留於本地並將於 6 秒後自動重試:', err);
           updateSyncBadge('pending', '本地已存 · 待重試');
         });
-    }
-
-    async function manualReconnectAndSave() {
-      await persistStateLocally(true);
-      if (useFirebase && db) {
-        try {
-          db.goOffline();
-          db.goOnline();
-        } catch (e) {}
-        isUploadingToCloud = false;
-        syncToCloudIfNeeded(true);
-      } else {
-        const nowStr = formatClockTime();
-        safeSetStorage(LOCAL_LAST_SAVED_KEY, nowStr);
-        updateLastSavedDisplay(nowStr + ' (本地)');
-      }
     }
 
     function seedInitialData() {
@@ -2015,6 +1995,11 @@
                         }).join('')}
                       </div>
                     </div>
+                    <div class="pt-3 border-t border-gray-300/60">
+                      <button type="button" onclick="confirmDeleteItemModal('${b.id}', '${it.id}')" class="w-full py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-solid fa-trash-can"></i>刪除商品
+                      </button>
+                    </div>
                   </div>
                 ` : state.editSideBySide ? `
                   <div class="flex flex-col justify-between item-box-deep-green p-2.5 rounded-xl gap-2" data-edit-item-id="${it.id}">
@@ -2047,7 +2032,6 @@
                       </div>
                       <div class="flex items-center gap-1">
                         <button onclick="toggleItemEdit('${it.id}')" class="px-2 py-0.5 bg-white/90 text-gray-800 font-bold rounded text-[11px] shadow-sm">編輯</button>
-                        <button onclick="deleteItem('${b.id}', '${it.id}')" class="text-gray-500 hover:text-red-500 px-1"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
                       </div>
                     </div>
                   </div>
@@ -2079,7 +2063,6 @@
                         ${iIdx < items.length - 1 ? `<button onclick="moveItemOrder('${b.id}', '${it.id}', 1)" class="text-[10px] text-gray-600 hover:text-gray-900 px-1"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
                       </div>
                       <button onclick="toggleItemEdit('${it.id}')" class="px-2 py-1 bg-white/90 text-gray-800 font-bold rounded text-xs shadow-sm">編輯</button>
-                      <button onclick="deleteItem('${b.id}', '${it.id}')" class="text-gray-500 hover:text-red-500 px-1.5"><i class="fa-solid fa-trash-can text-xs"></i></button>
                     </div>
                   </div>
                 `;
@@ -4777,6 +4760,7 @@
 
     function deleteEvent(evId) {
       if (!confirm('確定要刪除此展會活動與其所有攤位清單嗎？')) return;
+      markExplicitDeleteIntent();
       delete state.events[evId];
       const remaining = getSortedEvents();
       state.activeEventId = remaining.length > 0 ? remaining[0].id : null;
@@ -5500,7 +5484,7 @@
       saveData(); openMemberModal();
     }
 
-    function removeMember(idx) { state.members.splice(idx, 1); saveData(); openMemberModal(); }
+    function removeMember(idx) { markExplicitDeleteIntent(); state.members.splice(idx, 1); saveData(); openMemberModal(); }
 
     function openNewEventModal() {
       showModal(`
@@ -5846,6 +5830,7 @@
 
     function deleteBooth(boothId) {
       if (!confirm('確定要刪除此攤位嗎？')) return;
+      markExplicitDeleteIntent();
       delete state.events[state.activeEventId].booths[boothId];
       delete state.editingBooths[boothId];
       saveData(false, `events/${state.activeEventId}/booths/${boothId}`, null);
@@ -6135,10 +6120,44 @@
       closeModal(); saveData(false, `events/${state.activeEventId}/booths/${boothId}/items/${itemId}`, newItemObj);
     }
 
-    function deleteItem(boothId, itemId) {
-      if (!confirm('確定刪除此商品嗎？')) return;
+    function confirmDeleteItemModal(boothId, itemId) {
+      const ev = state.events[state.activeEventId];
+      const booth = ev && ev.booths && ev.booths[boothId];
+      const item = booth && booth.items && booth.items[itemId];
+      if (!item) return;
+      const safeName = String(item.name || '未命名商品').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      showModal(`
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="font-bold text-base text-red-600 flex items-center gap-1.5">
+            <i class="fa-solid fa-triangle-exclamation"></i>確認刪除商品
+          </h3>
+          <button onclick="closeModal()" class="text-gray-400 text-lg">&times;</button>
+        </div>
+        <div class="space-y-4">
+          <p class="text-xs text-gray-700 leading-relaxed">
+            確定要刪除商品「<span class="font-bold text-gray-900">${safeName}</span>」嗎？<br/>
+            <span class="text-gray-500">刪除後將一併移除此商品的所有成員購買需求與紀錄，且無法復原。</span>
+          </p>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold">取消</button>
+            <button type="button" onclick="executeDeleteItem('${boothId}', '${itemId}')" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm">確定刪除</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function executeDeleteItem(boothId, itemId) {
+      markExplicitDeleteIntent();
+      if (state.editingItems && state.editingItems[itemId]) {
+        delete state.editingItems[itemId];
+      }
       delete state.events[state.activeEventId].booths[boothId].items[itemId];
+      closeModal();
       saveData(false, `events/${state.activeEventId}/booths/${boothId}/items/${itemId}`, null);
+    }
+
+    function deleteItem(boothId, itemId) {
+      confirmDeleteItemModal(boothId, itemId);
     }
 
     function updateBoughtQty(boothId, itemId, member, delta) {
