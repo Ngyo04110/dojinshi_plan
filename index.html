@@ -6003,8 +6003,8 @@
           <div class="pt-2 border-t">
             <label class="text-xs font-bold text-gray-700 block mb-2">各成員需要數量：</label>
             <div class="space-y-2">
-              ${state.members.map((m, idx) => {
-                const val = draftReqs[m] !== undefined ? draftReqs[m] : (idx === 0 ? 1 : 0);
+              ${state.members.map((m) => {
+                const val = draftReqs[m] !== undefined ? draftReqs[m] : 0;
                 return `
                   <div class="flex justify-between items-center bg-[#F4F5F0] px-3 py-2 rounded-xl">
                     <span class="text-sm font-medium">${m}</span>
@@ -6323,8 +6323,7 @@
 
         const resetOrders = {};
         state.members.forEach(m => {
-          const prevReq = (srcIt.orders && srcIt.orders[m] && Number(srcIt.orders[m].req)) || 0;
-          resetOrders[m] = { req: prevReq, bought: 0 };
+          resetOrders[m] = { req: 0, bought: 0 };
         });
 
         booth.items[newItemId] = {
