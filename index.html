@@ -3892,6 +3892,77 @@
                     <span class="w-6 h-6 rounded-full bg-[#EFE0AE] text-[#7D6318] font-bold text-[10px] inline-flex items-center justify-center">500</span>
                     <span>500 円</span>
                     <span class="font-bold text-[#2C3531]">×${coins500}</span>
+   ${(currentEv.currency || 'JPY') === 'JPY' ? (() => {
+            let bills10000 = 0;
+            let bills5000 = 0;
+            let bills1000 = 0;
+            let coins500 = 0;
+            let coins100 = 0;
+            let totalCashNeeded = 0;
+
+            booths.forEach(b => {
+              let boothPending = 0;
+              Object.values(b.items || {}).forEach(it => {
+                const totalReq = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].req) || 0), 0);
+                const totalBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
+                const isDivisionItem = totalBought > 0 && totalBought < totalReq;
+                if (it.status === 'pending' && !isDivisionItem) {
+                  state.members.forEach(m => {
+                    const ord = (it.orders && it.orders[m]) || { req: 0, bought: 0 };
+                    boothPending += Math.max(0, (ord.req - ord.bought) * (it.price || 0));
+                  });
+                }
+              });
+
+              if (boothPending > 0) {
+                const m10000 = Math.floor(boothPending / 10000);
+                const remAfter10000 = boothPending % 10000;
+                const m5000 = Math.floor(remAfter10000 / 5000);
+                const remAfter5000 = remAfter10000 % 5000;
+                const k1000 = Math.floor(remAfter5000 / 1000);
+                const remAfter1000 = remAfter5000 % 1000;
+                const c500 = Math.floor(remAfter1000 / 500);
+                const remAfter500 = remAfter1000 % 500;
+                const c100 = Math.ceil(remAfter500 / 100);
+
+                bills10000 += m10000;
+                bills5000 += m5000;
+                bills1000 += k1000;
+                coins500 += c500;
+                coins100 += c100;
+                totalCashNeeded += (m10000 * 10000) + (m5000 * 5000) + (k1000 * 1000) + (c500 * 500) + (c100 * 100);
+              }
+            });
+
+            return `
+              <div class="mb-3 p-3.5 rounded-2xl bg-[#FDF8EC] border border-[#F1E2B8] space-y-2.5">
+                <div class="flex justify-between items-center gap-2">
+                  <div class="font-bold text-sm text-[#2C3531] flex items-center gap-1.5">
+                    <span>💵</span>
+                    <span>帶多少現金</span>
+                  </div>
+                  <div class="font-bold text-lg text-[#2C3531]">¥${totalCashNeeded.toLocaleString()}</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
+                    <span class="px-1.5 py-0.5 rounded bg-[#E6DFC8] text-[#6B5A24] font-bold text-[10px]">10000</span>
+                    <span>一萬円札</span>
+                    <span class="font-bold text-[#2C3531]">×${bills10000}</span>
+                  </div>
+                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
+                    <span class="px-1.5 py-0.5 rounded bg-[#EAD8E6] text-[#6E3B62] font-bold text-[10px]">5000</span>
+                    <span>五千円札</span>
+                    <span class="font-bold text-[#2C3531]">×${bills5000}</span>
+                  </div>
+                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
+                    <span class="px-1.5 py-0.5 rounded bg-[#D7E7DF] text-[#2F614A] font-bold text-[10px]">1000</span>
+                    <span>千円札</span>
+                    <span class="font-bold text-[#2C3531]">×${bills1000}</span>
+                  </div>
+                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
+                    <span class="w-6 h-6 rounded-full bg-[#EFE0AE] text-[#7D6318] font-bold text-[10px] inline-flex items-center justify-center">500</span>
+                    <span>500 円</span>
+                    <span class="font-bold text-[#2C3531]">×${coins500}</span>
                   </div>
                   <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
                     <span class="w-6 h-6 rounded-full bg-[#E5E7EB] text-[#4B5563] font-bold text-[10px] inline-flex items-center justify-center">100</span>
@@ -3903,6 +3974,7 @@
               </div>
             `;
           })() : ''}
+```[cite: 11]
 
           <div class="pt-3 border-t border-gray-100">
             <div class="text-xs font-bold text-gray-600 mb-2"><i class="fa-solid fa-person-walking mr-1 text-[#4A7C6F]"></i>各跑攤人成功購買金額：</div>
