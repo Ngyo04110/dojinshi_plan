@@ -4102,7 +4102,11 @@
 
     function setSettleImageMode(mode) {
       state.settleImageMode = mode;
-      if (currentOpenMemberModal) openMemberDetailModal(currentOpenMemberModal.memberName, currentOpenMemberModal.evId);
+      if (currentOpenMemberModal) {
+        const unboughtOpen = !!document.getElementById('settle-details-unbought')?.open;
+        const boughtOpen = !!document.getElementById('settle-details-bought')?.open;
+        openMemberDetailModal(currentOpenMemberModal.memberName, currentOpenMemberModal.evId, { unboughtOpen, boughtOpen });
+      }
     }
 
     function renderSettleItemBlock(item, badgeHtml, curEvId) {
@@ -4158,12 +4162,13 @@
       }
     }
 
-    function openMemberDetailModal(memberName, evId) {
+    function openMemberDetailModal(memberName, evId, preserveState = {}) {
       currentOpenMemberModal = { memberName, evId };
       const ev = state.events[evId];
       if (!ev) return;
 
       const wantedItems = [], boughtItems = [], unboughtItems = [], sashiireList = [];
+      const payToRunnerMap = {};
 
       Object.values(ev.booths || {}).forEach(b => {
         const authors = getBoothAuthors(b);
@@ -4183,7 +4188,21 @@
             wantedItems.push({ boothCode: b.code, circle: b.circle, name: it.name, qty: ord.req, price: it.price, subtotal: ord.req * it.price, itemImage: it.itemImage, links });
           }
           if (ord.bought > 0) {
-            boughtItems.push({ boothCode: b.code, circle: b.circle, name: it.name, qty: ord.bought, price: it.price, subtotal: ord.bought * it.price, itemImage: it.itemImage, links });
+            const memberSubtotal = ord.bought * it.price;
+            boughtItems.push({ boothCode: b.code, circle: b.circle, name: it.name, qty: ord.bought, price: it.price, subtotal: memberSubtotal, itemImage: it.itemImage, links });
+
+            const purchasedBy = it.purchasedBy || {};
+            const runnerEntries = Object.entries(purchasedBy).filter(([_, cnt]) => (cnt || 0) > 0);
+            const totalPurchasedByRunners = runnerEntries.reduce((s, [_, cnt]) => s + (cnt || 0), 0);
+
+            if (totalPurchasedByRunners > 0) {
+              runnerEntries.forEach(([rName, cnt]) => {
+                const share = (cnt / totalPurchasedByRunners) * memberSubtotal;
+                payToRunnerMap[rName] = (payToRunnerMap[rName] || 0) + share;
+              });
+            } else {
+              payToRunnerMap['未指定跑攤人'] = (payToRunnerMap['未指定跑攤人'] || 0) + memberSubtotal;
+            }
           }
           const missing = Math.max(0, ord.req - ord.bought);
           if (missing > 0) {
@@ -4194,7 +4213,18 @@
 
       const totalBoughtSum = boughtItems.reduce((s, i) => s + i.subtotal, 0);
       const totalWantedSum = wantedItems.reduce((s, i) => s + i.subtotal, 0);
+      const totalUnboughtSum = unboughtItems.reduce((s, i) => s + i.subtotal, 0);
       const mode = state.settleImageMode || 'medium';
+
+      const runnerPayEntries = Object.entries(payToRunnerMap)
+        .filter(([_, amt]) => amt > 0.001)
+        .sort((a, b) => {
+          if (a[0] === memberName) return 1;
+          if (b[0] === memberName) return -1;
+          if (a[0] === '未指定跑攤人') return 1;
+          if (b[0] === '未指定跑攤人') return -1;
+          return b[1] - a[1];
+        });
 
       showModal(`
         <div class="flex justify-between items-center mb-3 pb-2 border-b">
@@ -4226,6 +4256,27 @@
             </div>
           </div>
 
+          <div class="bg-[#F9FAF8] p-3 rounded-xl border border-gray-200">
+            <h4 class="text-xs font-bold text-[#386156] mb-2"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>應給回各跑攤人明細</h4>
+            ${runnerPayEntries.length === 0 ? '<div class="text-xs text-gray-400">目前無需給回任何跑攤人款項</div>' : `
+              <div class="space-y-1.5">
+                ${runnerPayEntries.map(([rName, amt]) => {
+                  const isSelf = rName === memberName;
+                  const roundedAmt = Math.round(amt * 100) / 100;
+                  return `
+                    <div class="flex justify-between items-center px-2.5 py-1.5 rounded-lg border text-xs ${isSelf ? 'bg-gray-100/80 border-gray-200 text-gray-600' : 'bg-white border-[#4A7C6F]/25 text-gray-800'}">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold">${rName}</span>
+                        ${isSelf ? '<span class="text-[10px] bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded font-bold">自購 / 代墊</span>' : ''}
+                      </div>
+                      <span class="font-bold ${isSelf ? 'text-gray-600' : 'text-[#D96B43]'}">${formatCurrency(roundedAmt, evId)}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
           <div>
             <h4 class="text-xs font-bold text-amber-800 mb-2"><i class="fa-solid fa-gift mr-1"></i>差し入れ 禮物清單 (${sashiireList.length})</h4>
             ${sashiireList.length === 0 ? '<div class="text-xs text-gray-400 bg-gray-50 p-3 rounded-xl">無需準備 差し入れ</div>' : `
@@ -4245,31 +4296,53 @@
             `}
           </div>
 
-          <div>
-            <h4 class="text-xs font-bold text-emerald-700 mb-2"><i class="fa-solid fa-bag-shopping mr-1"></i>場販成功買到 (${boughtItems.length})</h4>
-            ${boughtItems.length === 0 ? '<div class="text-xs text-gray-400 bg-gray-50 p-3 rounded-xl">尚未買到任何商品</div>' : `
-              <div class="space-y-2">
-                ${boughtItems.map(i => renderSettleItemBlock(
-                  i,
-                  `<div class="text-right"><div class="text-xs font-bold text-emerald-700">×${i.qty}</div><div class="font-bold text-xs text-gray-800">${formatCurrency(i.subtotal, evId)}</div></div>`,
-                  evId
-                )).join('')}
+          <details id="settle-details-unbought" class="group bg-white rounded-xl border border-[#D96B43]/30 overflow-hidden" ${preserveState.unboughtOpen ? 'open' : ''}>
+            <summary class="flex justify-between items-center p-3 bg-[#D96B43]/5 cursor-pointer select-none list-none">
+              <span class="text-xs font-bold text-[#D96B43] flex items-center gap-1.5">
+                <i class="fa-solid fa-cart-shopping"></i>
+                <span>未買到 / 通販待購 (${unboughtItems.length})</span>
+              </span>
+              <div class="flex items-center gap-2">
+                ${unboughtItems.length > 0 ? `<span class="text-[11px] font-bold text-[#D96B43] bg-white px-2 py-0.5 rounded-full border border-[#D96B43]/20">${formatCurrency(totalUnboughtSum, evId)}</span>` : ''}
+                <i class="fa-solid fa-chevron-down text-xs text-[#D96B43] transition-transform duration-200 group-open:rotate-180"></i>
               </div>
-            `}
-          </div>
+            </summary>
+            <div class="p-3 border-t border-[#D96B43]/15">
+              ${unboughtItems.length === 0 ? '<div class="text-xs text-gray-400">全部希望商品皆已買齊！</div>' : `
+                <div class="space-y-2">
+                  ${unboughtItems.map(i => renderSettleItemBlock(
+                    i,
+                    `<div class="text-right"><span class="text-xs font-bold text-[#D96B43]">缺 ${i.qty} 件</span></div>`,
+                    evId
+                  )).join('')}
+                </div>
+              `}
+            </div>
+          </details>
 
-          <div>
-            <h4 class="text-xs font-bold text-[#D96B43] mb-2"><i class="fa-solid fa-cart-shopping mr-1"></i>未買到 / 通販待購 (${unboughtItems.length})</h4>
-            ${unboughtItems.length === 0 ? '<div class="text-xs text-gray-400 bg-gray-50 p-3 rounded-xl">全部希望商品皆已買齊！</div>' : `
-              <div class="space-y-2">
-                ${unboughtItems.map(i => renderSettleItemBlock(
-                  i,
-                  `<div class="text-right"><span class="text-xs font-bold text-[#D96B43]">缺 ${i.qty} 件</span></div>`,
-                  evId
-                )).join('')}
+          <details id="settle-details-bought" class="group bg-white rounded-xl border border-emerald-200 overflow-hidden" ${preserveState.boughtOpen ? 'open' : ''}>
+            <summary class="flex justify-between items-center p-3 bg-emerald-50/70 cursor-pointer select-none list-none">
+              <span class="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span>場販成功買到 (${boughtItems.length})</span>
+              </span>
+              <div class="flex items-center gap-2">
+                ${boughtItems.length > 0 ? `<span class="text-[11px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">${formatCurrency(totalBoughtSum, evId)}</span>` : ''}
+                <i class="fa-solid fa-chevron-down text-xs text-emerald-700 transition-transform duration-200 group-open:rotate-180"></i>
               </div>
-            `}
-          </div>
+            </summary>
+            <div class="p-3 border-t border-emerald-100">
+              ${boughtItems.length === 0 ? '<div class="text-xs text-gray-400">尚未買到任何商品</div>' : `
+                <div class="space-y-2">
+                  ${boughtItems.map(i => renderSettleItemBlock(
+                    i,
+                    `<div class="text-right"><div class="text-xs font-bold text-emerald-700">×${i.qty}</div><div class="font-bold text-xs text-gray-800">${formatCurrency(i.subtotal, evId)}</div></div>`,
+                    evId
+                  )).join('')}
+                </div>
+              `}
+            </div>
+          </details>
 
           <div>
             <h4 class="text-xs font-bold text-gray-700 mb-2"><i class="fa-solid fa-list-check mr-1"></i>原訂希望購買清單 (${wantedItems.length})</h4>
