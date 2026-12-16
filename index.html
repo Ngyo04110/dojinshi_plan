@@ -3985,159 +3985,332 @@
           </div>
         ` : ''}
 
-        <div class="text-sm font-bold text-gray-700 mb-2">各成員應付明細</div>
-      `;
-
-      state.members.forEach(member => {
-        let memberTotal = 0;
-        let itemRows = '';
-        let totalPieces = 0;
-        const payToRunnersMap = {};
-        const isEditingMember = !!state.editingMemberDetails[member];
-
-        booths.forEach(b => {
-          Object.values(b.items || {}).forEach(it => {
-            const ord = (it.orders && it.orders[member]) || { req: 0, bought: 0 };
-            if (ord.bought > 0) {
-              const sub = ord.bought * it.price;
-              memberTotal += sub;
-              totalPieces += ord.bought;
-
-              const totalItemBought = state.members.reduce((s, m) => s + ((it.orders[m] && it.orders[m].bought) || 0), 0);
-              const buyers = Object.entries(it.purchasedBy || {}).filter(([_, c]) => c > 0);
-              if (buyers.length === 1) {
-                const buyerName = buyers[0][0];
-                if (buyerName !== member) payToRunnersMap[buyerName] = (payToRunnersMap[buyerName] || 0) + sub;
-              } else if (buyers.length > 1 && totalItemBought > 0) {
-                buyers.forEach(([buyerName, c]) => {
-                  if (buyerName !== member) payToRunnersMap[buyerName] = (payToRunnersMap[buyerName] || 0) + Math.round(sub * (c / totalItemBought));
-                });
-              }
-
-              const imgCls = state.settleImageMode === 'small' ? 'w-9 h-9' : state.settleImageMode === 'large' ? 'w-20 h-20' : 'w-14 h-14';
-              itemRows += `
-                <div class="flex justify-between items-center text-xs py-2 border-b border-gray-50 last:border-0 gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    ${it.itemImage ? renderImgTag(it.itemImage, `${imgCls} object-cover rounded-lg border shrink-0 transition-all`) : ''}
-                    <div class="min-w-0">
-                      <span class="text-gray-800 font-bold block truncate">${it.name}</span>
-                      <span class="text-[11px] text-gray-400">(${b.code}) ×${ord.bought}</span>
+        <div class="text-sm font-bold text-gray-700 mb-2 px-1">按人分開算 · 點擊成員查看希望商品、通販待購與 差し入れ 明細</div>
+        <div class="space-y-3">
+          ${state.members.map(m => {
+            let mBoughtCost = 0, mPlanCost = 0;
+            booths.forEach(b => {
+              Object.values(b.items || {}).forEach(it => {
+                const ord = (it.orders && it.orders[m]) || { req: 0, bought: 0 };
+                mPlanCost += ord.req * it.price;
+                mBoughtCost += ord.bought * it.price;
+              });
+            });
+            return `
+              <div class="card p-4 cursor-pointer hover:bg-gray-50 transition" onclick="openMemberDetailModal('${m}', '${currentEv.id}')">
+                <div class="flex justify-between items-center">
+                  <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-full bg-[#4A7C6F] text-white text-xs font-bold flex items-center justify-center">${m[0]}</span>
+                    <span class="font-bold text-base text-gray-800">${m}</span>
+                    <span class="text-xs text-[#4A7C6F] bg-[#4A7C6F]/10 px-2 py-0.5 rounded ml-2">查看明細 <i class="fa-solid fa-chevron-right text-[10px]"></i></span>
+                  </div>
+                  <div class="flex gap-4 text-right">
+                    <div>
+                      <div class="text-[10px] text-gray-400">預算</div>
+                      <div class="text-sm font-bold text-gray-600">${formatCurrency(mPlanCost, currentEv.id)}</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-gray-400">實買應付</div>
+                      <div class="text-base font-bold text-[#D96B43]">${formatCurrency(mBoughtCost, currentEv.id)}</div>
                     </div>
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="font-bold text-gray-800">${formatCurrency(sub, currentEv.id)}</span>
-                    ${isEditingMember ? `
-                      <button onclick="openTransferItemModal('${b.id}', '${it.id}', '${member}')" class="px-2 py-1 bg-[#4A7C6F]/15 text-[#4A7C6F] rounded font-bold text-[11px]">轉讓</button>
-                    ` : ''}
-                  </div>
-                </div>
-              `;
-            }
-          });
-        });
-
-        const paySummaryEntries = Object.entries(payToRunnersMap).filter(([_, amt]) => amt > 0);
-        const runnerTransferBadges = paySummaryEntries.map(([rName, amt]) => `
-          <span class="inline-block bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] px-2 py-0.5 rounded-lg">
-            給 ${rName}：${formatCurrency(amt, currentEv.id)}
-          </span>
-        `).join('');
-
-        html += `
-          <div class="card p-4 mb-3">
-            <div class="flex justify-between items-start pb-2.5 border-b border-gray-100 gap-2">
-              <div class="space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-bold text-base text-[#2C3531]">${member}</span>
-                  <span class="text-xs text-gray-500 font-medium bg-gray-100 px-2 py-0.5 rounded-full">共 ${totalPieces} 件</span>
-                  ${runnerTransferBadges}
                 </div>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="font-bold text-lg text-[#4A7C6F]">${formatCurrency(memberTotal, currentEv.id)}</span>
-                <button onclick="toggleMemberDetailEdit('${member}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${isEditingMember ? 'bg-[#4A7C6F] text-white' : 'bg-gray-100 text-gray-700'}">
-                  ${isEditingMember ? '完成' : '編輯'}
-                </button>
-              </div>
-            </div>
-            <div class="mt-1">
-              ${itemRows || '<div class="text-xs text-gray-400 py-2">尚未買到任何商品</div>'}
-            </div>
-          </div>
-        `;
-      });
-
+            `;
+          }).join('')}
+        </div>
+      `;
       container.innerHTML = html;
     }
 
-    function selectSettleEvent(id) { state.settleEventId = id; render(); }
-    function setSettleImageMode(mode) { state.settleImageMode = mode; render(); saveData(); }
-    function setSettleDivisionSubTab(tab) { state.settleDivisionSubTab = tab; render(); }
-    function toggleDivisionEdit(itemId) { state.divisionEdits[itemId] = !state.divisionEdits[itemId]; render(); }
+    function setDivisionSubTab(subTab) { state.settleDivisionSubTab = subTab; render(); }
 
-    function saveDivisionAllocation(boothId, itemId, maxBought) {
-      const inputs = document.querySelectorAll(`.div-alloc-input[data-div-item="${itemId}"]`);
-      let sum = 0;
-      const newAllocs = {};
-      inputs.forEach(inp => {
-        const val = Math.max(0, parseInt(inp.value) || 0);
-        sum += val;
-        newAllocs[inp.dataset.member] = val;
-      });
-      if (sum !== maxBought) {
-        return alert(`分配數量總和為 ${sum}，必須等於實際買到的 ${maxBought} 件！`);
+    function updateDivisionTempBought(boothId, itemId, member, delta) {
+      if (!state.divisionEdits[itemId]) {
+        state.divisionEdits[itemId] = {};
+        const item = state.events[state.settleEventId].booths[boothId].items[itemId];
+        state.members.forEach(m => {
+          state.divisionEdits[itemId][m] = (item.orders && item.orders[m] && item.orders[m].bought) || 0;
+        });
       }
-      const item = state.events[state.settleEventId].booths[boothId].items[itemId];
-      Object.entries(newAllocs).forEach(([m, qty]) => {
-        if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
-        item.orders[m].bought = qty;
-      });
-      item.divisionCompleted = true;
-      delete state.divisionEdits[itemId];
-      saveData(false, `events/${state.settleEventId}/booths/${boothId}/items/${itemId}`, item);
+      const currentVal = state.divisionEdits[itemId][member] || 0;
+      state.divisionEdits[itemId][member] = Math.max(0, currentVal + delta);
+      render();
     }
 
-    function toggleMemberDetailEdit(member) { state.editingMemberDetails[member] = !state.editingMemberDetails[member]; render(); }
+    function completeDivision(boothId, itemId) {
+      const item = state.events[state.settleEventId].booths[boothId].items[itemId];
+      const totalBought = state.members.reduce((s, m) => s + ((item.orders && item.orders[m] && item.orders[m].bought) || 0), 0);
+      const tempEdits = state.divisionEdits[itemId];
+      const validMembers = Object.keys(tempEdits || {});
+      const tempSum = validMembers.reduce((s, m) => s + (tempEdits[m] || 0), 0);
 
-    function openTransferItemModal(boothId, itemId, fromMember) {
-      const currentEv = state.events[state.settleEventId];
-      const item = currentEv.booths[boothId].items[itemId];
-      const maxQty = item.orders[fromMember].bought;
-      const otherMembers = state.members.filter(m => m !== fromMember);
-      if (otherMembers.length === 0) return alert('沒有其他成員可以轉讓！');
+      if (tempSum !== totalBought) {
+        alert(`分配總數 (${tempSum}) 與實際買到總數 (${totalBought}) 不符，請調整各成員分配數至相符後再點擊完成瓜分！`);
+        return;
+      }
+
+      validMembers.forEach(m => {
+        if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
+        item.orders[m].bought = tempEdits[m] || 0;
+      });
+
+      item.divisionCompleted = true;
+      delete state.divisionEdits[itemId];
+      saveData(); render();
+    }
+
+    function editDivision(boothId, itemId) {
+      const item = state.events[state.settleEventId].booths[boothId].items[itemId];
+      item.divisionCompleted = false;
+      state.divisionEdits[itemId] = {};
+      state.members.forEach(m => {
+        state.divisionEdits[itemId][m] = (item.orders && item.orders[m] && item.orders[m].bought) || 0;
+      });
+      state.settleDivisionSubTab = 'pending';
+      saveData();
+    }
+
+    function selectSettleEvent(evId) { state.settleEventId = evId; render(); }
+
+    function openMemberDetailModal(memberName, evId) {
+      currentOpenMemberModal = { memberName, evId };
+      const ev = state.events[evId];
+      if (!ev) return;
+      const isEditing = !!state.editingMemberDetails[memberName];
+      const eventRunners = (state.runnersByEvent && state.runnersByEvent[evId]) || [];
+
+      const memberItems = [], pendingOrMissedItems = [], sashiireList = [];
+      let totalPlan = 0, totalBought = 0;
+      const memberOweRunnerMap = {};
+      eventRunners.forEach(r => { memberOweRunnerMap[r] = 0; });
+
+      Object.values(ev.booths || {}).forEach(b => {
+        const authors = getBoothAuthors(b);
+        authors.forEach((auth, aIdx) => {
+          if ((auth.sashiire || []).includes(memberName)) {
+            const given = !!(auth.sashiireGiven && auth.sashiireGiven[memberName]);
+            sashiireList.push({
+              boothId: b.id, authorIdx: aIdx, authorName: auth.name || '未命名作者',
+              boothCode: b.code, circle: b.circle, given
+            });
+          }
+        });
+
+        Object.values(b.items || {}).forEach(it => {
+          const ord = it.orders && it.orders[memberName];
+          if (ord && (ord.req > 0 || ord.bought > 0)) {
+            totalPlan += ord.req * it.price;
+            totalBought += ord.bought * it.price;
+            memberItems.push({
+              boothId: b.id, itemId: it.id, boothCode: b.code, circle: b.circle,
+              itemName: it.name, price: it.price, req: ord.req, bought: ord.bought, status: it.status, itemImage: it.itemImage
+            });
+            if (it.status !== 'skip' && ord.bought < ord.req) {
+              pendingOrMissedItems.push({
+                boothId: b.id, itemId: it.id, boothCode: b.code, circle: b.circle,
+                itemName: it.name, price: it.price, req: ord.req, bought: ord.bought,
+                tsuhanBought: ord.tsuhanBought || 0, status: it.status, itemImage: it.itemImage
+              });
+            }
+            if (ord.bought > 0) {
+              const pBy = it.purchasedBy || {};
+              const totalRunnerBought = Object.values(pBy).reduce((s, c) => s + c, 0);
+              if (totalRunnerBought > 0) {
+                Object.entries(pBy).forEach(([rName, rCnt]) => {
+                  if (memberOweRunnerMap[rName] !== undefined) {
+                    memberOweRunnerMap[rName] += (rCnt / totalRunnerBought) * (ord.bought * it.price);
+                  }
+                });
+              } else if (eventRunners.length > 0) {
+                const share = (ord.bought * it.price) / eventRunners.length;
+                eventRunners.forEach(r => { memberOweRunnerMap[r] += share; });
+              }
+            }
+          }
+        });
+      });
+
+      sashiireList.sort((a, b) => (a.given === b.given ? 0 : a.given ? 1 : -1));
+      const settleImgClass = state.settleImageMode === 'small' ? 'w-10 h-10' : state.settleImageMode === 'large' ? 'w-24 h-24' : 'w-16 h-16';
 
       showModal(`
-        <div class="flex justify-between items-center mb-4">
-          <h3 class="font-bold text-base">轉讓商品：${item.name}</h3>
-          <button onclick="closeModal()" class="text-gray-400 text-lg">&times;</button>
+        <div class="flex flex-col h-full">
+          <div class="sticky top-0 bg-white z-10 flex justify-between items-center mb-3 pb-2 border-b shrink-0">
+            <div>
+              <h3 class="font-bold text-base text-gray-800">${memberName} · ${ev.name}</h3>
+              <p class="text-xs text-gray-400">希望商品、通販待購與 差し入れ 明細</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="toggleMemberDetailEdit('${memberName}')" class="px-2.5 py-1 rounded bg-[#4A7C6F]/15 text-[#4A7C6F] text-xs font-bold">${isEditing ? '完成編輯' : '編輯'}</button>
+              <button onclick="closeMemberDetailModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-lg flex items-center justify-center shrink-0" aria-label="關閉">&times;</button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto pr-1">
+            <div class="space-y-2 mb-3 bg-gray-50 p-3 rounded-2xl text-xs">
+              <div class="flex justify-between items-center">
+                <div>預算: <span class="font-bold text-gray-700">${formatCurrency(totalPlan, evId)}</span> | 應付: <span class="font-bold text-[#D96B43]">${formatCurrency(totalBought, evId)}</span></div>
+                <div class="flex gap-1 bg-white p-0.5 rounded border">
+                  <button onclick="setSettleImageMode('small')" class="px-2 py-0.5 rounded text-[10px] ${state.settleImageMode === 'small' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">小圖</button>
+                  <button onclick="setSettleImageMode('medium')" class="px-2 py-0.5 rounded text-[10px] ${state.settleImageMode === 'medium' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">中圖</button>
+                  <button onclick="setSettleImageMode('large')" class="px-2 py-0.5 rounded text-[10px] ${state.settleImageMode === 'large' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">大圖</button>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-gray-200">
+                <div class="font-bold text-gray-700 mb-1"><i class="fa-solid fa-coins mr-1 text-[#4A7C6F]"></i>需給回各跑攤人的金額：</div>
+                <div class="flex flex-wrap gap-2">
+                  ${eventRunners.length === 0 ? '<span class="text-gray-400">尚無跑攤人資料</span>' : eventRunners.map(r => `
+                    <span class="bg-white px-2 py-1 rounded border border-gray-200 font-bold text-gray-800">${r}: <span class="text-[#D96B43]">${formatCurrency(Math.round(memberOweRunnerMap[r] || 0), evId)}</span></span>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="space-y-4">
+              <details class="bg-indigo-50/70 rounded-xl border border-indigo-200 overflow-hidden">
+                <summary class="p-3 text-xs font-bold text-indigo-900 cursor-pointer select-none flex justify-between items-center bg-indigo-100/60">
+                  <span><i class="fa-solid fa-bag-shopping mr-1"></i>待通販或下次場販商品列表 (${pendingOrMissedItems.length})</span>
+                  <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                </summary>
+                <div class="p-3 space-y-2 bg-white">
+                  ${pendingOrMissedItems.length === 0 ? '<div class="text-xs text-gray-400 text-center py-2">太棒了！所有商品皆已順利買齊！</div>' : pendingOrMissedItems.map(item => `
+                    <div class="bg-gray-50 p-2.5 rounded-lg border space-y-1.5">
+                      <div class="flex justify-between items-center gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          ${item.itemImage ? renderImgTag(item.itemImage, `${settleImgClass} object-cover rounded border shrink-0 transition-all`) : `<div class="${settleImgClass} bg-gray-200 rounded flex items-center justify-center text-[10px] text-gray-400 shrink-0">無圖</div>`}
+                          <div class="min-w-0">
+                            <div class="text-xs font-bold text-gray-800 truncate">${item.boothCode || ''} ${item.circle || ''} - ${item.itemName}</div>
+                            <div class="text-[11px] text-gray-500">單價: ${formatCurrency(item.price, evId)} · 缺 <span class="text-red-500 font-bold">${item.req - item.bought}</span> 件</div>
+                          </div>
+                        </div>
+                        <button onclick="openTsuhanRecordModal('${evId}', '${item.boothId}', '${item.itemId}', '${memberName}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">
+                          ${item.tsuhanBought > 0 ? `已通販 (${item.tsuhanBought})` : '已通販'}
+                        </button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </details>
+              <div>
+                <h4 class="text-xs font-bold text-[#4A7C6F] mb-2"><i class="fa-solid fa-gift mr-1"></i>差し入れ 準備與交付清單 (${sashiireList.length})</h4>
+                ${sashiireList.length === 0 ? '<div class="text-xs text-gray-400 bg-gray-50 p-3 rounded-xl text-center">此活動無須準備 差し入れ</div>' : `
+                  <div class="space-y-1.5">
+                    ${sashiireList.map(s => `
+                      <label class="flex justify-between items-center bg-amber-50/70 p-2.5 rounded-xl border border-amber-200/80 text-xs cursor-pointer ${s.given ? 'opacity-60' : ''}">
+                        <div class="flex items-center gap-2">
+                          <input type="checkbox" ${s.given ? 'checked' : ''} onchange="toggleMemberDetailSashiire('${evId}', '${s.boothId}', ${s.authorIdx}, '${memberName}', this.checked)" class="w-4 h-4 accent-[#4A7C6F]" />
+                          <div>
+                            <div class="font-bold text-gray-800 ${s.given ? 'line-through text-gray-400' : ''}">給「${s.authorName}」的 差し入れ</div>
+                            <div class="text-[10px] text-gray-500">${s.boothCode || ''} ${s.circle || ''}</div>
+                          </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded font-bold text-[10px] ${s.given ? 'bg-gray-200 text-gray-600' : 'bg-amber-200 text-amber-800'}">${s.given ? '已交給作者' : '未交付'}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+              <div>
+                <h4 class="text-xs font-bold text-gray-700 mb-2"><i class="fa-solid fa-list-check mr-1 text-[#4A7C6F]"></i>希望購買的商品清單 (${memberItems.length})</h4>
+                ${memberItems.length === 0 ? '<div class="text-xs text-gray-400 bg-gray-50 p-3 rounded-xl text-center">無購買項目</div>' : `
+                  <div class="space-y-2">
+                    ${memberItems.map(item => `
+                      <div class="flex justify-between items-center bg-[#F9FAF8] p-2.5 rounded-xl border border-gray-200/70 text-xs gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          ${item.itemImage ? renderImgTag(item.itemImage, `${settleImgClass} object-cover rounded border shrink-0 transition-all`) : `<div class="${settleImgClass} bg-gray-200 rounded flex items-center justify-center text-[10px] text-gray-400 shrink-0">無圖</div>`}
+                          <div class="min-w-0">
+                            <div class="font-bold text-gray-800 truncate">${item.boothCode || ''} ${item.circle || ''} - ${item.itemName}</div>
+                            <div class="text-gray-400 mt-0.5">單價: ${formatCurrency(item.price, evId)} · 小計: <span class="text-gray-700 font-bold">${formatCurrency(item.bought * item.price, evId)}</span></div>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          ${isEditing ? `
+                            <button onclick="updateMemberDetailBought('${evId}', '${item.boothId}', '${item.itemId}', '${memberName}', -1)" class="w-6 h-6 rounded bg-gray-200 font-bold text-gray-700">-</button>
+                            <span class="font-bold w-8 text-center ${item.bought >= item.req ? 'text-[#4A7C6F]' : 'text-[#D96B43]'}">${item.bought}/${item.req}</span>
+                            <button onclick="updateMemberDetailBought('${evId}', '${item.boothId}', '${item.itemId}', '${memberName}', 1)" class="w-6 h-6 rounded bg-[#4A7C6F]/20 font-bold text-[#4A7C6F]">+</button>
+                          ` : `
+                            <span class="font-bold px-2 py-1 rounded ${item.bought >= item.req ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">買到 ${item.bought} / 需 ${item.req}</span>
+                          `}
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="space-y-3">
-          <div class="text-xs text-gray-500">目前 <b>${fromMember}</b> 擁有 <b>${maxQty}</b> 件 (單價 ${formatCurrency(item.price, currentEv.id)})</div>
+      `, 'w-full max-w-lg h-[92vh] max-h-[92vh] overflow-hidden flex flex-col rounded-t-2xl sm:rounded-2xl p-5 shadow-xl bg-white');
+    }
+
+    function openTsuhanRecordModal(evId, boothId, itemId, memberName) {
+      const it = state.events[evId].booths[boothId].items[itemId];
+      const ord = it.orders[memberName];
+      const maxMissing = Math.max(1, ord.req - ord.bought);
+      showModal(`
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="font-bold text-base">記錄通販購買 · ${it.name}</h3>
+          <button onclick="openMemberDetailModal('${memberName}', '${evId}')" class="text-gray-400 text-lg">&times;</button>
+        </div>
+        <div class="space-y-3 text-xs">
           <div>
-            <label class="text-xs text-gray-500 block mb-1">轉讓給哪位成員</label>
-            <select id="transfer-to-member" class="w-full border rounded-xl px-3 py-2 text-sm bg-white font-bold">
-              ${otherMembers.map(m => `<option value="${m}">${m}</option>`).join('')}
-            </select>
+            <label class="font-bold text-gray-700 block mb-1">1. 輸入通販購入數量 (缺 ${maxMissing} 件)：</label>
+            <input id="tsuhan-qty" type="number" min="1" max="${maxMissing}" value="${maxMissing}" class="w-full border rounded-xl px-3 py-2 text-sm font-bold" />
           </div>
           <div>
-            <label class="text-xs text-gray-500 block mb-1">轉讓數量 (1 ~ ${maxQty})</label>
-            <input id="transfer-qty" type="number" min="1" max="${maxQty}" value="1" class="w-full border rounded-xl px-3 py-2 text-sm font-bold" />
+            <label class="font-bold text-gray-700 block mb-1">2. 通販連結 (選填)：</label>
+            <div class="flex gap-1.5">
+              <input id="tsuhan-link" type="text" value="${ord.tsuhanLink || ''}" placeholder="https://..." class="flex-1 border rounded-xl px-3 py-2 text-xs" />
+              <button type="button" onclick="pasteToInput(this)" class="px-3 py-2 bg-gray-100 rounded-xl font-bold">黏貼</button>
+            </div>
           </div>
-          <button onclick="confirmTransferItem('${boothId}', '${itemId}', '${fromMember}', ${maxQty})" class="w-full btn-primary py-3 rounded-xl font-bold text-sm mt-2">確認轉讓</button>
+          <div>
+            <label class="font-bold text-gray-700 block mb-1">3. 通販買到金額 (總價 ${getEventCurrency(evId).symbol})：</label>
+            <input id="tsuhan-cost" type="number" value="${it.price * maxMissing}" class="w-full border rounded-xl px-3 py-2 text-sm font-bold text-[#D96B43]" />
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button onclick="openMemberDetailModal('${memberName}', '${evId}')" class="flex-1 py-2.5 bg-gray-100 rounded-xl font-bold text-gray-600">返回</button>
+            <button onclick="saveTsuhanRecord('${evId}', '${boothId}', '${itemId}', '${memberName}')" class="flex-1 btn-primary py-2.5 rounded-xl font-bold">確認記錄</button>
+          </div>
         </div>
       `);
     }
 
-    function confirmTransferItem(boothId, itemId, fromMember, maxQty) {
-      const toMember = document.getElementById('transfer-to-member').value;
-      const qty = parseInt(document.getElementById('transfer-qty').value) || 0;
-      if (qty < 1 || qty > maxQty) return alert(`轉讓數量必須介於 1 到 ${maxQty} 之間`);
-      const item = state.events[state.settleEventId].booths[boothId].items[itemId];
-      item.orders[fromMember].bought -= qty;
-      if (!item.orders[toMember]) item.orders[toMember] = { req: 0, bought: 0 };
-      item.orders[toMember].bought += qty;
-      closeModal();
-      saveData(false, `events/${state.settleEventId}/booths/${boothId}/items/${itemId}`, item);
+    function saveTsuhanRecord(evId, boothId, itemId, memberName) {
+      const it = state.events[evId].booths[boothId].items[itemId];
+      const ord = it.orders[memberName];
+      const qty = parseInt(document.getElementById('tsuhan-qty').value) || 0;
+      const link = document.getElementById('tsuhan-link').value.trim();
+      const cost = parseInt(document.getElementById('tsuhan-cost').value) || 0;
+      ord.tsuhanBought = (ord.tsuhanBought || 0) + qty;
+      ord.bought = Math.min(ord.req, ord.bought + qty);
+      ord.tsuhanLink = link;
+      ord.tsuhanCost = (ord.tsuhanCost || 0) + cost;
+      saveData(); openMemberDetailModal(memberName, evId);
+    }
+
+    function closeMemberDetailModal() { currentOpenMemberModal = null; closeModal(); }
+    function toggleMemberDetailEdit(memberName) { state.editingMemberDetails[memberName] = !state.editingMemberDetails[memberName]; if (currentOpenMemberModal) openMemberDetailModal(currentOpenMemberModal.memberName, currentOpenMemberModal.evId); }
+    function setSettleImageMode(mode) { state.settleImageMode = mode; saveData(); if (currentOpenMemberModal) openMemberDetailModal(currentOpenMemberModal.memberName, currentOpenMemberModal.evId); }
+
+    function updateMemberDetailBought(evId, boothId, itemId, memberName, delta) {
+      const item = state.events[evId]?.booths[boothId]?.items[itemId];
+      if (!item) return;
+      if (!item.orders[memberName]) item.orders[memberName] = { req: 0, bought: 0 };
+      item.orders[memberName].bought = Math.max(0, item.orders[memberName].bought + delta);
+      if (item.divisionCompleted) item.divisionCompleted = false;
+      saveData(); openMemberDetailModal(memberName, evId);
+    }
+
+    function toggleMemberDetailSashiire(evId, boothId, authorIdx, memberName, isChecked) {
+      const booth = state.events[evId]?.booths[boothId];
+      if (!booth) return;
+      const authors = getBoothAuthors(booth);
+      if (authors[authorIdx]) {
+        if (!authors[authorIdx].sashiireGiven) authors[authorIdx].sashiireGiven = {};
+        authors[authorIdx].sashiireGiven[memberName] = isChecked;
+        booth.authors = authors;
+        saveData(); openMemberDetailModal(memberName, evId);
+      }
     }
 
     function renderFavoritesTab(container) {
