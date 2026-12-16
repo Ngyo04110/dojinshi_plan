@@ -1169,13 +1169,13 @@
             if (statusSlot) {
               if (state.runSideBySide) {
                 statusSlot.innerHTML = `
-                  <button onclick="setItemStatus('${boothId}', '${itemId}', 'done')" class="flex-1 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                   <button onclick="setItemStatus('${boothId}', '${itemId}', 'soldout')" class="flex-1 py-1 rounded text-[11px] font-bold border ${it.status === 'soldout' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300'}">售空</button>
+                  <button onclick="setItemStatus('${boothId}', '${itemId}', 'done')" class="flex-1 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                 `;
               } else {
                 statusSlot.innerHTML = `
-                  <button onclick="setItemStatus('${boothId}', '${itemId}', 'done')" class="px-2 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                   <button onclick="setItemStatus('${boothId}', '${itemId}', 'soldout')" class="px-2 py-1 rounded text-[11px] font-bold border ${it.status === 'soldout' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300'}">售空</button>
+                  <button onclick="setItemStatus('${boothId}', '${itemId}', 'done')" class="px-2 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                 `;
               }
             }
@@ -3102,8 +3102,8 @@
                       </div>
                       <div class="run-item-buyers-slot flex flex-wrap gap-1">${buyerLabels}</div>
                       <div class="run-item-status-slot flex gap-1">
-                        <button onclick="setItemStatus('${b.id}', '${it.id}', 'done')" class="flex-1 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                         <button onclick="setItemStatus('${b.id}', '${it.id}', 'soldout')" class="flex-1 py-1 rounded text-[11px] font-bold border ${it.status === 'soldout' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300'}">售空</button>
+                        <button onclick="setItemStatus('${b.id}', '${it.id}', 'done')" class="flex-1 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                       </div>
                     </div>
 
@@ -3131,8 +3131,8 @@
                       </div>
                       
                       <div class="run-item-status-slot flex gap-1 shrink-0">
-                        <button onclick="setItemStatus('${b.id}', '${it.id}', 'done')" class="px-2 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                         <button onclick="setItemStatus('${b.id}', '${it.id}', 'soldout')" class="px-2 py-1 rounded text-[11px] font-bold border ${it.status === 'soldout' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300'}">售空</button>
+                        <button onclick="setItemStatus('${b.id}', '${it.id}', 'done')" class="px-2 py-1 rounded text-[11px] font-bold border ${isFulfilled ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">買齊</button>
                       </div>
                     </div>
 
