@@ -3840,8 +3840,6 @@
           </div>
 
          ${(currentEv.currency || 'JPY') === 'JPY' ? (() => {
-            let bills10000 = 0;
-            let bills5000 = 0;
             let bills1000 = 0;
             let coins500 = 0;
             let coins100 = 0;
@@ -3862,22 +3860,16 @@
               });
 
               if (boothPending > 0) {
-                const m10000 = Math.floor(boothPending / 10000);
-                const remAfter10000 = boothPending % 10000;
-                const m5000 = Math.floor(remAfter10000 / 5000);
-                const remAfter5000 = remAfter10000 % 5000;
-                const k1000 = Math.floor(remAfter5000 / 1000);
-                const remAfter1000 = remAfter5000 % 1000;
+                const k1000 = Math.floor(boothPending / 1000);
+                const remAfter1000 = boothPending % 1000;
                 const c500 = Math.floor(remAfter1000 / 500);
                 const remAfter500 = remAfter1000 % 500;
                 const c100 = Math.ceil(remAfter500 / 100);
 
-                bills10000 += m10000;
-                bills5000 += m5000;
                 bills1000 += k1000;
                 coins500 += c500;
                 coins100 += c100;
-                totalCashNeeded += (m10000 * 10000) + (m5000 * 5000) + (k1000 * 1000) + (c500 * 500) + (c100 * 100);
+                totalCashNeeded += (k1000 * 1000) + (c500 * 500) + (c100 * 100);
               }
             });
 
@@ -3891,16 +3883,6 @@
                   <div class="font-bold text-lg text-[#2C3531]">¥${totalCashNeeded.toLocaleString()}</div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
-                    <span class="px-1.5 py-0.5 rounded bg-[#E6DFC8] text-[#6B5A24] font-bold text-[10px]">10000</span>
-                    <span>一萬円札</span>
-                    <span class="font-bold text-[#2C3531]">×${bills10000}</span>
-                  </div>
-                  <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
-                    <span class="px-1.5 py-0.5 rounded bg-[#EAD8E6] text-[#6E3B62] font-bold text-[10px]">5000</span>
-                    <span>五千円札</span>
-                    <span class="font-bold text-[#2C3531]">×${bills5000}</span>
-                  </div>
                   <div class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-[#EEDDB0] text-xs text-gray-700">
                     <span class="px-1.5 py-0.5 rounded bg-[#D7E7DF] text-[#2F614A] font-bold text-[10px]">1000</span>
                     <span>千円札</span>
