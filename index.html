@@ -1469,8 +1469,15 @@
         });
       });
       (state.favorites || []).forEach(f => {
-        if (f.author && !authorMap[f.author]) {
+        if (!f || !f.author) return;
+        if (!authorMap[f.author]) {
           authorMap[f.author] = { name: f.author, links: f.link ? [f.link] : [''] };
+        } else if (f.link) {
+          const existingLinks = authorMap[f.author].links || [];
+          const cleanExisting = existingLinks.filter(l => (l || '').trim() !== '');
+          if (!cleanExisting.includes(f.link)) {
+            authorMap[f.author].links = [...cleanExisting, f.link];
+          }
         }
       });
       return Object.values(authorMap);
@@ -1758,6 +1765,7 @@
           ...authors.map(a => a.name || ''),
           ...items.flatMap(it => [
             it.name || '',
+            it.memo || '',
             ...getItemAuthors(it),
             ...(Array.isArray(it.tags) ? it.tags : [])
           ])
@@ -2062,12 +2070,17 @@
                     <div class="grid grid-cols-2 gap-2">
                       <div>
                         <label class="text-[10px] text-gray-700 font-bold">商品名稱</label>
-                        <input id="edit-it-name-${it.id}" type="text" value="${it.name}" class="w-full border rounded px-2 py-1 text-xs mt-0.5 bg-white" />
+                        <input id="edit-it-name-${it.id}" type="text" value="${(it.name || '').replace(/"/g, '&quot;')}" class="w-full border rounded px-2 py-1 text-xs mt-0.5 bg-white" />
                       </div>
                       <div>
                         <label class="text-[10px] text-gray-700 font-bold">單價 (${currentEv.currency || 'JPY'}) (選填)</label>
                         <input id="edit-it-price-${it.id}" type="number" step="${(currentEv.currency || 'JPY') === 'JPY' ? '100' : '1'}" value="${it.price || ''}" placeholder="${(currentEv.currency || 'JPY') === 'JPY' ? '例: 500 (選填)' : '選填'}" class="w-full border rounded px-2 py-1 text-xs mt-0.5 bg-white" />
                       </div>
+                    </div>
+
+                    <div>
+                      <label class="text-[10px] text-gray-700 font-bold">商品備忘錄 (選填)</label>
+                      <textarea id="edit-it-memo-${it.id}" rows="2" placeholder="例：限定特典、裝袋提醒、注意版本..." class="w-full border rounded px-2 py-1 text-xs mt-0.5 bg-white">${it.memo || ''}</textarea>
                     </div>
 
                     <div class="grid grid-cols-1 gap-2">
@@ -2090,14 +2103,20 @@
                           `;
                         }).join('')}
                       </div>
-                      <div class="relative pt-1 flex gap-1.5 items-center">
-                        <div class="relative flex-1">
-                          <input type="text" id="edit-item-extra-author-inp-${it.id}" placeholder="搜尋作者庫或輸入新作者名稱..." oninput="handleItemAuthorSearchInputLive(this, '${b.id}', '${it.id}')" class="edit-item-extra-author w-full border rounded px-2 py-1 text-xs" autocomplete="off" />
-                          <div class="item-author-search-dropdown hidden search-dropdown"></div>
+                      <div class="pt-1 space-y-1.5">
+                        <div class="flex gap-1.5 items-center">
+                          <div class="relative flex-1">
+                            <input type="text" id="edit-item-extra-author-inp-${it.id}" placeholder="搜尋作者庫或輸入新作者名稱..." oninput="handleItemAuthorSearchInputLive(this, '${b.id}', '${it.id}')" class="edit-item-extra-author w-full border rounded px-2 py-1 text-xs" autocomplete="off" />
+                            <div class="item-author-search-dropdown hidden search-dropdown"></div>
+                          </div>
+                          <button type="button" onclick="addInstantAuthorToEditItem('${b.id}', '${it.id}')" class="px-2.5 py-1 bg-[#4A7C6F] text-white rounded text-xs font-bold shrink-0 shadow-sm">
+                            + 加入
+                          </button>
                         </div>
-                        <button type="button" onclick="addInstantAuthorToEditItem('${b.id}', '${it.id}')" class="px-2.5 py-1 bg-[#4A7C6F] text-white rounded text-xs font-bold shrink-0 shadow-sm">
-                          + 加入
-                        </button>
+                        <div class="flex gap-1.5 items-center">
+                          <input type="text" id="edit-item-extra-author-link-${it.id}" placeholder="新創作者連結 (選填，https://...)" class="flex-1 border rounded px-2 py-1 text-[11px] bg-[#F9FAF8]" />
+                          <button type="button" onclick="pasteToInput(this)" class="px-2 py-1 bg-gray-100 rounded text-[10px] font-bold shrink-0">黏貼</button>
+                        </div>
                       </div>
                     </div>
 
@@ -2170,6 +2189,7 @@
                         <span class="edit-item-img-slot contents">${it.itemImage ? renderImgTag(it.itemImage, `${imgSizeClass} object-cover rounded-lg border border-white shrink-0 transition-all`) : ''}</span>
                         <div class="min-w-0 flex-1">
                           <div class="text-xs font-bold text-[#2C3531] leading-snug break-words">${it.name}</div>
+                          ${(it.memo || '').trim() ? `<div class="mt-1 bg-white/80 border border-emerald-200/80 text-emerald-950 text-[10px] px-2 py-0.5 rounded-md whitespace-pre-wrap break-words"><i class="fa-solid fa-note-sticky text-[#4A7C6F] mr-1"></i>${it.memo}</div>` : ''}
                           <div class="text-xs text-[#D96B43] font-bold mt-0.5">${formatCurrency(it.price, currentEv.id)}</div>
                         </div>
                       </div>
@@ -2193,6 +2213,7 @@
                         ${iIdx < items.length - 1 ? `<button onclick="moveItemOrder('${b.id}', '${it.id}', 1)" class="text-[10px] text-gray-600 hover:text-gray-900 px-1 py-0.5 bg-white/70 rounded"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
                       </div>
                       <div class="flex items-center gap-1">
+                        <button type="button" onclick="openQuickMemberReqModal('${b.id}', '${it.id}')" class="w-6 h-6 bg-[#4A7C6F] text-white font-bold rounded text-xs shadow-sm flex items-center justify-center" title="快速編輯成員需求量">+</button>
                         <button onclick="toggleItemEdit('${it.id}')" class="px-2.5 py-0.5 bg-white/90 text-gray-800 font-bold rounded text-[11px] shadow-sm">編輯</button>
                       </div>
                     </div>
@@ -2211,6 +2232,7 @@
                             </button>
                           ` : ''}
                         </div>
+                        ${(it.memo || '').trim() ? `<div class="mt-1 bg-white/85 border border-emerald-200/80 text-emerald-950 text-[11px] px-2 py-1 rounded-lg whitespace-pre-wrap break-words"><i class="fa-solid fa-note-sticky text-[#4A7C6F] mr-1"></i>${it.memo}</div>` : ''}
                         <div class="mt-0.5 mb-1">${tagsHtml}</div>
                         <div class="flex items-center gap-2 flex-wrap text-xs">
                           <span class="text-[#D96B43] font-bold">${formatCurrency(it.price, currentEv.id)}</span>
@@ -2224,6 +2246,7 @@
                         ${iIdx > 0 ? `<button onclick="moveItemOrder('${b.id}', '${it.id}', -1)" class="text-[10px] text-gray-600 hover:text-gray-900 px-1"><i class="fa-solid fa-chevron-up"></i></button>` : ''}
                         ${iIdx < items.length - 1 ? `<button onclick="moveItemOrder('${b.id}', '${it.id}', 1)" class="text-[10px] text-gray-600 hover:text-gray-900 px-1"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
                       </div>
+                      <button type="button" onclick="openQuickMemberReqModal('${b.id}', '${it.id}')" class="w-7 h-7 bg-[#4A7C6F] text-white font-bold rounded text-sm shadow-sm flex items-center justify-center" title="快速編輯成員需求量">+</button>
                       <button onclick="toggleItemEdit('${it.id}')" class="px-2.5 py-1 bg-white/90 text-gray-800 font-bold rounded text-xs shadow-sm">編輯</button>
                     </div>
                   </div>
@@ -2594,12 +2617,78 @@
       }
     }
 
+    function syncNewAuthorToBoothAndFavorites(boothId, authorName, rawLink = '') {
+      const cleanName = (authorName || '').trim();
+      if (!cleanName) return;
+      const normalizedLink = normalizeExternalUrl(rawLink);
+
+      const evId = state.activeEventId;
+      const booth = state.events?.[evId]?.booths?.[boothId];
+      let boothChanged = false;
+
+      if (booth) {
+        const authors = getBoothAuthors(booth);
+        const existingBoothAuthor = authors.find(a => (a.name || '').trim() === cleanName);
+        if (existingBoothAuthor) {
+          if (!Array.isArray(existingBoothAuthor.links)) existingBoothAuthor.links = [''];
+          if (normalizedLink && !existingBoothAuthor.links.includes(normalizedLink)) {
+            const nonEmpty = existingBoothAuthor.links.filter(l => (l || '').trim() !== '');
+            existingBoothAuthor.links = [...nonEmpty, normalizedLink];
+            boothChanged = true;
+          }
+        } else {
+          authors.push({
+            name: cleanName,
+            links: normalizedLink ? [normalizedLink] : [''],
+            sashiire: [],
+            sashiireGiven: {}
+          });
+          boothChanged = true;
+        }
+        if (boothChanged) {
+          booth.authors = authors;
+        }
+      }
+
+      if (!Array.isArray(state.favorites)) state.favorites = [];
+      let favChanged = false;
+      const existingFav = state.favorites.find(f => f && (f.author || '').trim() === cleanName);
+      if (existingFav) {
+        if (normalizedLink && !existingFav.link) {
+          existingFav.link = normalizedLink;
+          favChanged = true;
+        }
+      } else {
+        state.favorites.push({
+          id: 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          circle: booth?.circle || '',
+          author: cleanName,
+          link: normalizedLink || '',
+          isStarred: false
+        });
+        favChanged = true;
+      }
+
+      if (boothChanged && evId) {
+        saveData(false, `events/${evId}/booths/${boothId}/authors`, booth.authors);
+      } else if (favChanged) {
+        saveData(false, 'favorites', state.favorites);
+      }
+    }
+
     function addInstantAuthorToEditItem(boothId, itemId) {
       const inp = document.getElementById(`edit-item-extra-author-inp-${itemId}`);
       if (!inp) return;
       const authorName = inp.value.trim();
       if (!authorName) return alert('請輸入要加入的作者名稱！');
+
+      const linkInp = document.getElementById(`edit-item-extra-author-link-${itemId}`);
+      const authorLink = linkInp ? linkInp.value.trim() : '';
+
       selectItemAuthorFromLibrary(boothId, itemId, authorName);
+      syncNewAuthorToBoothAndFavorites(boothId, authorName, authorLink);
+
+      if (linkInp) linkInp.value = '';
     }
 
     function handleNewItemAuthorSearchInputLive(inputEl) {
@@ -3097,6 +3186,7 @@
                         <span class="run-item-img-slot contents">${it.itemImage ? renderImgTag(it.itemImage, `${runImgClass} object-cover rounded-lg border border-white shrink-0 transition-all`) : ''}</span>
                         <div class="min-w-0 flex-1">
                           <div class="font-bold text-xs text-[#2C3531] leading-snug break-words">${it.name}</div>
+                          ${(it.memo || '').trim() ? `<div class="mt-1 bg-white/85 border border-emerald-200/80 text-emerald-950 text-[10px] px-2 py-0.5 rounded-md whitespace-pre-wrap break-words"><i class="fa-solid fa-note-sticky text-[#4A7C6F] mr-1"></i>${it.memo}</div>` : ''}
                           <div class="text-xs font-bold text-[#D96B43] mt-0.5">${formatCurrency(it.price, currentEv.id)}</div>
                         </div>
                       </div>
@@ -3123,6 +3213,7 @@
                             <span>${it.name}</span>
                             <span class="run-item-buyers-slot contents">${buyerLabels}</span>
                           </div>
+                          ${(it.memo || '').trim() ? `<div class="mt-1 bg-white/85 border border-emerald-200/80 text-emerald-950 text-[11px] px-2 py-1 rounded-lg whitespace-pre-wrap break-words"><i class="fa-solid fa-note-sticky text-[#4A7C6F] mr-1"></i>${it.memo}</div>` : ''}
                           <div class="text-xs font-bold text-[#D96B43] mt-0.5 flex items-center gap-2 flex-wrap">
                             <span>${formatCurrency(it.price, currentEv.id)}</span>
                             ${(it.reserve || 0) > 0 ? `<span class="bg-emerald-700 text-white px-1.5 py-0.5 rounded font-bold text-[10px]">留貨: ${it.reserve}</span>` : ''}
@@ -4132,6 +4223,13 @@
       });
 
       sashiireList.sort((a, b) => (a.given === b.given ? 0 : a.given ? 1 : -1));
+      const sortAzByBoothAndItem = (a, b) => {
+        const codeCmp = (a.boothCode || '').localeCompare(b.boothCode || '', undefined, { numeric: true, sensitivity: 'base' });
+        if (codeCmp !== 0) return codeCmp;
+        return (a.itemName || '').localeCompare(b.itemName || '', undefined, { numeric: true, sensitivity: 'base' });
+      };
+      memberItems.sort(sortAzByBoothAndItem);
+      pendingOrMissedItems.sort(sortAzByBoothAndItem);
       const settleImgClass = state.settleImageMode === 'small' ? 'w-10 h-10' : state.settleImageMode === 'large' ? 'w-24 h-24' : 'w-16 h-16';
 
       showModal(`
@@ -4313,12 +4411,7 @@
       }
     }
 
-    function renderFavoritesTab(container) {
-      const subTab = state.librarySubTab || 'items';
-      const searchQ = (state.librarySearch || '').toLowerCase().trim();
-      const filterEv = state.libraryFilterEvent || 'all';
-      const filterTag = state.libraryFilterTag || 'all';
-
+    function getLibraryCollections() {
       const allEvents = getSortedEvents();
       const allTags = new Set();
       const allItems = [];
@@ -4354,6 +4447,59 @@
         });
       });
 
+      (state.favorites || []).forEach(f => {
+        if (!f || !f.author) return;
+        if (!authorLibraryMap[f.author]) {
+          authorLibraryMap[f.author] = {
+            name: f.author,
+            links: f.link ? [f.link] : [],
+            circles: new Set(f.circle ? [f.circle] : []),
+            events: new Set()
+          };
+        } else {
+          if (f.circle) authorLibraryMap[f.author].circles.add(f.circle);
+          if (f.link && !authorLibraryMap[f.author].links.includes(f.link)) {
+            authorLibraryMap[f.author].links.push(f.link);
+          }
+        }
+      });
+
+      (state.favorites || []).forEach(f => {
+        if (!f || !f.author) return;
+        if (!authorLibraryMap[f.author]) {
+          authorLibraryMap[f.author] = {
+            name: f.author,
+            links: f.link ? [f.link] : [],
+            circles: new Set(f.circle ? [f.circle] : []),
+            events: new Set()
+          };
+        } else {
+          if (f.circle) authorLibraryMap[f.author].circles.add(f.circle);
+          if (f.link && !authorLibraryMap[f.author].links.includes(f.link)) {
+            authorLibraryMap[f.author].links.push(f.link);
+          }
+        }
+      });
+
+      return { allEvents, allTags, allItems, authorLibraryMap };
+    }
+
+    function renderFavoritesListContent() {
+      const listEl = document.getElementById('library-list-container');
+      if (!listEl) return;
+
+      const subTab = state.librarySubTab || 'items';
+      const searchQ = (state.librarySearch || '').toLowerCase().trim();
+      const filterEv = state.libraryFilterEvent || 'all';
+      const filterTag = state.libraryFilterTag || 'all';
+      const { allEvents, allItems, authorLibraryMap } = getLibraryCollections();
+
+      const clearBtn = document.getElementById('library-search-clear');
+      if (clearBtn) {
+        if (searchQ) clearBtn.classList.remove('hidden');
+        else clearBtn.classList.add('hidden');
+      }
+
       const filteredItems = allItems.filter(it => {
         if (filterEv !== 'all' && it.eventId !== filterEv) return false;
         if (filterTag !== 'all' && !(it.tags || []).includes(filterTag)) return false;
@@ -4373,35 +4519,7 @@
         return a.name.toLowerCase().includes(searchQ) || Array.from(a.circles).some(c => c.toLowerCase().includes(searchQ));
       });
 
-      let html = `
-        <div class="flex justify-between items-center mb-3">
-          <h2 class="text-base font-bold text-[#2C3531]">商品．作者與成員庫</h2>
-          <div class="bg-white p-1 rounded-full shadow-sm border border-gray-200 flex text-xs">
-            <button onclick="setLibrarySubTab('items')" class="px-3 py-1 rounded-full font-bold ${subTab === 'items' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">商品庫 (${allItems.length})</button>
-            <button onclick="setLibrarySubTab('authors')" class="px-3 py-1 rounded-full font-bold ${subTab === 'authors' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">作者庫 (${Object.keys(authorLibraryMap).length})</button>
-            <button onclick="setLibrarySubTab('members')" class="px-3 py-1 rounded-full font-bold ${subTab === 'members' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">成員庫 (${state.members.length})</button>
-          </div>
-        </div>
-
-        <div class="card p-3 mb-4 space-y-2.5">
-          <div class="relative">
-            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
-            <input type="text" value="${state.librarySearch || ''}" oninput="setLibrarySearch(this.value)" placeholder="${subTab === 'items' ? '搜尋商品名稱、作者、社團、攤位或標籤...' : subTab === 'authors' ? '搜尋作者名稱或社團...' : '搜尋成員名稱...'}" class="w-full bg-[#F4F5F0] rounded-xl pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#4A7C6F]" />
-          </div>
-          ${subTab === 'items' ? `
-            <div class="grid grid-cols-2 gap-2">
-              <select onchange="setLibraryFilterEvent(this.value)" class="bg-[#F4F5F0] rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
-                <option value="all" ${filterEv === 'all' ? 'selected' : ''}>所有展會場次</option>
-                ${allEvents.map(ev => `<option value="${ev.id}" ${filterEv === ev.id ? 'selected' : ''}>${ev.name}</option>`).join('')}
-              </select>
-              <select onchange="setLibraryFilterTag(this.value)" class="bg-[#F4F5F0] rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
-                <option value="all" ${filterTag === 'all' ? 'selected' : ''}>所有標籤分類</option>
-                ${Array.from(allTags).map(t => `<option value="${t}" ${filterTag === t ? 'selected' : ''}>#${t}</option>`).join('')}
-              </select>
-            </div>
-          ` : ''}
-        </div>
-      `;
+      let html = '';
 
       if (subTab === 'items') {
         if (filteredItems.length === 0) {
@@ -4510,12 +4628,61 @@
         }
       }
 
-      container.innerHTML = html;
+      listEl.innerHTML = html;
+    }
+
+    function renderFavoritesTab(container) {
+      const subTab = state.librarySubTab || 'items';
+      const filterEv = state.libraryFilterEvent || 'all';
+      const filterTag = state.libraryFilterTag || 'all';
+      const { allEvents, allTags, allItems, authorLibraryMap } = getLibraryCollections();
+
+      container.innerHTML = `
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-base font-bold text-[#2C3531]">商品．作者與成員庫</h2>
+          <div class="bg-white p-1 rounded-full shadow-sm border border-gray-200 flex text-xs">
+            <button onclick="setLibrarySubTab('items')" class="px-3 py-1 rounded-full font-bold ${subTab === 'items' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">商品庫 (${allItems.length})</button>
+            <button onclick="setLibrarySubTab('authors')" class="px-3 py-1 rounded-full font-bold ${subTab === 'authors' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">作者庫 (${Object.keys(authorLibraryMap).length})</button>
+            <button onclick="setLibrarySubTab('members')" class="px-3 py-1 rounded-full font-bold ${subTab === 'members' ? 'bg-[#4A7C6F] text-white' : 'text-gray-600'}">成員庫 (${state.members.length})</button>
+          </div>
+        </div>
+
+        <div class="card p-3 mb-4 space-y-2.5">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+            <input id="library-search-input" type="text" value="${(state.librarySearch || '').replace(/"/g, '&quot;')}" oninput="setLibrarySearch(this.value)" placeholder="${subTab === 'items' ? '搜尋商品名稱、作者、社團、攤位或標籤...' : subTab === 'authors' ? '搜尋作者名稱或社團...' : '搜尋成員名稱...'}" class="w-full bg-[#F4F5F0] rounded-xl pl-8 pr-8 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#4A7C6F]" />
+            <button id="library-search-clear" type="button" onclick="clearLibrarySearch()" class="${(state.librarySearch || '').trim() ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1" title="清除搜尋">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          ${subTab === 'items' ? `
+            <div class="grid grid-cols-2 gap-2">
+              <select onchange="setLibraryFilterEvent(this.value)" class="bg-[#F4F5F0] rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
+                <option value="all" ${filterEv === 'all' ? 'selected' : ''}>所有展會場次</option>
+                ${allEvents.map(ev => `<option value="${ev.id}" ${filterEv === ev.id ? 'selected' : ''}>${ev.name}</option>`).join('')}
+              </select>
+              <select onchange="setLibraryFilterTag(this.value)" class="bg-[#F4F5F0] rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
+                <option value="all" ${filterTag === 'all' ? 'selected' : ''}>所有標籤分類</option>
+                ${Array.from(allTags).map(t => `<option value="${t}" ${filterTag === t ? 'selected' : ''}>#${t}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <div id="library-list-container"></div>
+      `;
+
+      renderFavoritesListContent();
     }
 
     function openMemberLibraryDetailModal(memberName) {
       state.libMemberModalName = memberName;
       state.libMemberSubTab = 'items';
+      state.libMemberSearch = '';
+      state.libMemberFilterEvent = 'all';
+      state.libMemberFilterTag = 'all';
+      state.libMemberEventExpanded = {};
+      state.libMemberPreSearchExpanded = null;
       renderMemberLibraryDetailModal();
     }
 
@@ -4530,131 +4697,259 @@
       renderMemberLibraryDetailModal();
     }
 
-    function renderMemberLibraryDetailModal() {
-      const m = state.libMemberModalName;
-      if (!m) return;
-      const subTab = state.libMemberSubTab || 'items';
-      const imgMode = state.libMemberImageMode || 'medium';
-      const imgClass = imgMode === 'small' ? 'w-10 h-10' : imgMode === 'large' ? 'w-24 h-24' : 'w-16 h-16';
-      const allEvents = getSortedEvents();
+    function toggleLibMemberEventExpand(evId) {
+      if (!state.libMemberEventExpanded) state.libMemberEventExpanded = {};
+      state.libMemberEventExpanded[evId] = !state.libMemberEventExpanded[evId];
+      // 若使用者在搜尋期間手動調整摺疊狀態，同步更新基準快照
+      if ((state.libMemberSearch || '').trim() && state.libMemberPreSearchExpanded) {
+        state.libMemberPreSearchExpanded[evId] = state.libMemberEventExpanded[evId];
+      }
+      renderMemberLibraryDetailList();
+    }
 
+    function setLibMemberSearch(val) {
+      const prevTrimmed = (state.libMemberSearch || '').trim();
+      const nextTrimmed = (val || '').trim();
+      state.libMemberSearch = val;
+
+      if (!prevTrimmed && nextTrimmed) {
+        // 剛進入搜尋：先儲存原本摺疊/展開狀態，並自動全部打開
+        state.libMemberPreSearchExpanded = { ...(state.libMemberEventExpanded || {}) };
+        getSortedEvents().forEach(ev => {
+          state.libMemberEventExpanded[ev.id] = true;
+        });
+      } else if (prevTrimmed && !nextTrimmed) {
+        // 清空搜尋：還原回搜尋前的摺疊/展開狀態
+        state.libMemberEventExpanded = { ...(state.libMemberPreSearchExpanded || {}) };
+        state.libMemberPreSearchExpanded = null;
+      }
+
+      const clearBtn = document.getElementById('lib-member-search-clear');
+      if (clearBtn) {
+        if (nextTrimmed) clearBtn.classList.remove('hidden');
+        else clearBtn.classList.add('hidden');
+      }
+
+      renderMemberLibraryDetailList();
+    }
+
+    function clearLibMemberSearch() {
+      const inp = document.getElementById('lib-member-search-input');
+      if (inp) inp.value = '';
+      setLibMemberSearch('');
+    }
+
+    function setLibMemberFilterEvent(val) {
+      state.libMemberFilterEvent = val;
+      renderMemberLibraryDetailList();
+    }
+
+    function setLibMemberFilterTag(val) {
+      state.libMemberFilterTag = val;
+      renderMemberLibraryDetailList();
+    }
+
+    function getMemberLibraryRawCollections(memberName) {
+      const allEvents = getSortedEvents();
       const memberItems = [];
       const memberSashiire = [];
+      const memberTags = new Set();
 
       allEvents.forEach(ev => {
         Object.values(ev.booths || {}).forEach(b => {
-          getBoothAuthors(b).forEach(a => {
-            if ((a.sashiire || []).includes(m)) {
+          const boothAuthors = getBoothAuthors(b);
+          boothAuthors.forEach(a => {
+            if ((a.sashiire || []).includes(memberName)) {
               memberSashiire.push({
                 eventId: ev.id,
                 eventName: ev.name,
                 boothCode: b.code,
                 circle: b.circle,
                 authorName: a.name,
-                given: !!(a.sashiireGiven && a.sashiireGiven[m])
+                given: !!(a.sashiireGiven && a.sashiireGiven[memberName])
               });
             }
           });
           Object.values(b.items || {}).forEach(it => {
-            const ord = (it.orders && it.orders[m]) || { req: 0, bought: 0 };
+            const ord = (it.orders && it.orders[memberName]) || { req: 0, bought: 0 };
             if (ord.req > 0 || ord.bought > 0) {
+              const tagsArr = Array.isArray(it.tags) ? [...it.tags] : [];
+              tagsArr.forEach(t => memberTags.add(t));
+              const validLinks = getItemLinks(it).map(l => (l || '').trim()).filter(Boolean);
               memberItems.push({
                 eventId: ev.id,
                 eventName: ev.name,
+                boothId: b.id,
+                itemId: it.id,
                 boothCode: b.code,
                 circle: b.circle,
                 itemName: it.name,
                 price: it.price || 0,
                 req: ord.req || 0,
                 bought: ord.bought || 0,
-                itemImage: it.itemImage
+                itemImage: it.itemImage,
+                tags: tagsArr,
+                itemAuthors: getItemAuthors(it),
+                boothAuthors: boothAuthors.map(a => a.name).filter(Boolean),
+                hasLinks: validLinks.length > 0
               });
             }
           });
         });
       });
 
-      const itemsByEvent = {};
-      memberItems.forEach(item => {
-        if (!itemsByEvent[item.eventId]) itemsByEvent[item.eventId] = { eventName: item.eventName, items: [], totalCost: 0, totalPieces: 0 };
-        itemsByEvent[item.eventId].items.push(item);
-        itemsByEvent[item.eventId].totalCost += item.bought * item.price;
-        itemsByEvent[item.eventId].totalPieces += item.bought;
+      memberItems.sort((a, b) => {
+        const codeCmp = (a.boothCode || '').localeCompare(b.boothCode || '', undefined, { numeric: true, sensitivity: 'base' });
+        if (codeCmp !== 0) return codeCmp;
+        return (a.itemName || '').localeCompare(b.itemName || '', undefined, { numeric: true, sensitivity: 'base' });
       });
 
-      const sashiireByEvent = {};
-      memberSashiire.forEach(s => {
-        if (!sashiireByEvent[s.eventId]) sashiireByEvent[s.eventId] = { eventName: s.eventName, list: [] };
-        sashiireByEvent[s.eventId].list.push(s);
-      });
+      return { allEvents, memberItems, memberSashiire, memberTags };
+    }
 
-      showModal(`
-        <div class="flex justify-between items-center mb-3">
-          <div>
-            <h3 class="font-bold text-base text-[#2C3531]"><i class="fa-solid fa-user text-[#4A7C6F] mr-1.5"></i>${m} 的活動清單</h3>
-            <p class="text-xs text-gray-400">查看各場次購買商品與 差し入れ 送禮紀錄</p>
-          </div>
-          <button onclick="closeModal()" class="text-gray-400 text-lg">&times;</button>
-        </div>
+    function renderMemberLibraryDetailList() {
+      const listContainer = document.getElementById('lib-member-detail-list-container');
+      const m = state.libMemberModalName;
+      if (!listContainer || !m) return;
 
-        <div class="flex justify-between items-center mb-3 gap-2 flex-wrap">
-          <div class="bg-gray-100 p-1 rounded-full flex text-xs">
-            <button onclick="setLibMemberSubTab('items')" class="px-3 py-1 rounded-full font-bold ${subTab === 'items' ? 'bg-[#4A7C6F] text-white shadow-sm' : 'text-gray-600'}">購買商品 (${memberItems.length})</button>
-            <button onclick="setLibMemberSubTab('sashiire')" class="px-3 py-1 rounded-full font-bold ${subTab === 'sashiire' ? 'bg-[#4A7C6F] text-white shadow-sm' : 'text-gray-600'}">差し入れ (${memberSashiire.length})</button>
-          </div>
+      const subTab = state.libMemberSubTab || 'items';
+      const imgMode = state.libMemberImageMode || 'medium';
+      const imgClass = imgMode === 'small' ? 'w-10 h-10' : imgMode === 'large' ? 'w-24 h-24' : 'w-14 h-14';
+      const searchQ = (state.libMemberSearch || '').toLowerCase().trim();
+      const filterEv = state.libMemberFilterEvent || 'all';
+      const filterTag = state.libMemberFilterTag || 'all';
+      const expandedMap = state.libMemberEventExpanded || {};
 
-          ${subTab === 'items' ? `
-            <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl text-[11px]">
-              <button onclick="setLibMemberImageMode('small')" class="px-2 py-0.5 rounded ${imgMode === 'small' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">小圖</button>
-              <button onclick="setLibMemberImageMode('medium')" class="px-2 py-0.5 rounded ${imgMode === 'medium' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">中圖</button>
-              <button onclick="setLibMemberImageMode('large')" class="px-2 py-0.5 rounded ${imgMode === 'large' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">大圖</button>
-            </div>
-          ` : ''}
-        </div>
+      const { allEvents, memberItems, memberSashiire } = getMemberLibraryRawCollections(m);
 
-        <div class="space-y-3 max-h-[65vh] overflow-y-auto pr-0.5">
-          ${subTab === 'items' ? (
-            Object.keys(itemsByEvent).length === 0 ? `<div class="text-center text-xs text-gray-400 py-8">此成員尚未有任何購買商品紀錄</div>` :
-            Object.entries(itemsByEvent).map(([evId, grp]) => `
-              <div class="bg-[#F9FAF8] p-3 rounded-2xl border border-gray-200/80 space-y-2">
-                <div class="flex justify-between items-center pb-1.5 border-b border-gray-200">
-                  <span class="font-bold text-xs text-[#4A7C6F]"><i class="fa-solid fa-calendar-day mr-1"></i>${grp.eventName}</span>
-                  <span class="text-xs font-bold text-gray-700">已買 ${grp.totalPieces} 件 · ${formatCurrency(grp.totalCost, evId)}</span>
+      if (subTab === 'items') {
+        const filteredItems = memberItems.filter(it => {
+          if (filterEv !== 'all' && it.eventId !== filterEv) return false;
+          if (filterTag !== 'all' && !(it.tags || []).includes(filterTag)) return false;
+          if (searchQ) {
+            const matchName = (it.itemName || '').toLowerCase().includes(searchQ);
+            const matchAuthor = it.itemAuthors.some(a => a.toLowerCase().includes(searchQ)) || it.boothAuthors.some(a => a.toLowerCase().includes(searchQ));
+            const matchCircle = (it.circle || '').toLowerCase().includes(searchQ);
+            const matchCode = (it.boothCode || '').toLowerCase().includes(searchQ);
+            const matchTag = (it.tags || []).some(t => t.toLowerCase().includes(searchQ));
+            const matchEv = (it.eventName || '').toLowerCase().includes(searchQ);
+            if (!matchName && !matchAuthor && !matchCircle && !matchCode && !matchTag && !matchEv) return false;
+          }
+          return true;
+        });
+
+        const itemsByEvent = {};
+        allEvents.forEach(ev => {
+          const evItems = filteredItems.filter(it => it.eventId === ev.id);
+          if (evItems.length > 0) {
+            itemsByEvent[ev.id] = {
+              eventName: ev.name,
+              items: evItems,
+              totalCost: evItems.reduce((s, x) => s + (x.bought * x.price), 0),
+              totalPieces: evItems.reduce((s, x) => s + x.bought, 0),
+              totalReqPieces: evItems.reduce((s, x) => s + x.req, 0)
+            };
+          }
+        });
+
+        if (Object.keys(itemsByEvent).length === 0) {
+          listContainer.innerHTML = `<div class="text-center text-xs text-gray-400 py-8">${memberItems.length === 0 ? '此成員尚未有任何購買商品紀錄' : '找不到符合條件的商品'}</div>`;
+          return;
+        }
+
+        listContainer.innerHTML = Object.entries(itemsByEvent).map(([evId, grp]) => {
+          const isOpen = !!expandedMap[evId];
+          return `
+            <div class="bg-[#F9FAF8] rounded-2xl border border-gray-200/80 overflow-hidden">
+              <button type="button" onclick="toggleLibMemberEventExpand('${evId}')" class="w-full p-3 flex justify-between items-center text-left hover:bg-gray-100/70 transition select-none">
+                <div class="flex items-center gap-2 min-w-0">
+                  <i class="fa-solid fa-chevron-${isOpen ? 'down' : 'right'} text-xs text-[#4A7C6F] w-3 shrink-0"></i>
+                  <span class="font-bold text-xs text-[#4A7C6F] truncate"><i class="fa-solid fa-calendar-day mr-1"></i>${grp.eventName}</span>
+                  <span class="bg-white text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200 shrink-0">${grp.items.length} 項</span>
                 </div>
-                <div class="space-y-2">
-                  ${grp.items.map(it => `
-                    <div class="bg-white p-2.5 rounded-xl border border-gray-100 flex justify-between items-center gap-2">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        ${it.itemImage ? renderImgTag(it.itemImage, `${imgClass} object-cover rounded-lg border shrink-0 transition-all`) : '<div class="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center text-[10px] text-gray-400 shrink-0">無圖</div>'}
-                        <div class="min-w-0">
-                          <div class="text-[10px] text-gray-400 font-bold">${it.boothCode} (${it.circle})</div>
-                          <div class="font-bold text-xs text-[#2C3531] truncate">${it.itemName}</div>
-                          <div class="text-[11px] text-[#D96B43] font-bold mt-0.5">${formatCurrency(it.price, evId)}</div>
+                <span class="text-xs font-bold text-gray-700 shrink-0 ml-2">買到 ${grp.totalPieces}/${grp.totalReqPieces} · ${formatCurrency(grp.totalCost, evId)}</span>
+              </button>
+              ${isOpen ? `
+                <div class="p-3 pt-1.5 space-y-2.5 border-t border-gray-200/80">
+                  ${grp.items.map(it => {
+                    const authorDisplay = it.itemAuthors.length > 0 ? it.itemAuthors.join(', ') : (it.boothAuthors.join(', ') || '未標註');
+                    const tagsArr = [...(it.tags || [])].sort((x, y) => (x.toUpperCase() === 'R-18' ? -1 : y.toUpperCase() === 'R-18' ? 1 : 0));
+                    return `
+                      <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm flex justify-between items-center gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                          ${it.itemImage ? renderImgTag(it.itemImage, `${imgClass} object-cover rounded-xl border shrink-0 transition-all`) : `<div class="${imgClass} bg-gray-100 rounded-xl flex items-center justify-center text-[10px] text-gray-400 shrink-0">無圖</div>`}
+                          <div class="min-w-0">
+                            <div class="text-[10px] text-[#4A7C6F] font-bold mb-0.5 truncate">${it.eventName} · ${it.boothCode || ''} ${it.circle ? `(${it.circle})` : ''}</div>
+                            <div class="font-bold text-sm text-[#2C3531] truncate">${it.itemName}</div>
+                            <div class="text-xs text-gray-500 mt-0.5 truncate">作者：${authorDisplay}</div>
+                            ${tagsArr.length > 0 ? `
+                              <div class="flex flex-wrap gap-1 mt-1">
+                                ${tagsArr.map(t => `<span class="bg-[#4A7C6F] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">#${t}</span>`).join('')}
+                              </div>
+                            ` : ''}
+                          </div>
+                        </div>
+                        <div class="flex flex-col items-end gap-1.5 shrink-0">
+                          <span class="font-bold text-sm text-[#D96B43]">${formatCurrency(it.price, evId)}</span>
+                          <span class="text-[11px] font-bold px-2 py-0.5 rounded ${it.bought >= it.req ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">買到 ${it.bought}/${it.req}</span>
+                          ${it.hasLinks ? `
+                            <button type="button" onclick="openLibraryItemLinks('${evId}', '${it.boothId}', '${it.itemId}')" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#4A7C6F]/10 text-[#386156] hover:bg-[#4A7C6F] hover:text-white transition text-xs" title="開啟商品鏈結">
+                              <i class="fa-solid fa-link"></i>
+                            </button>
+                          ` : ''}
                         </div>
                       </div>
-                      <div class="text-right shrink-0">
-                        <span class="text-xs font-bold px-2 py-0.5 rounded-full ${it.bought >= it.req ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
-                          ${it.bought}/${it.req}
-                        </span>
-                      </div>
-                    </div>
-                  `).join('')}
+                    `;
+                  }).join('')}
                 </div>
-              </div>
-            `).join('')
-          ) : (
-            Object.keys(sashiireByEvent).length === 0 ? `<div class="text-center text-xs text-gray-400 py-8">此成員尚未設定任何 差し入れ 對象</div>` :
-            Object.entries(sashiireByEvent).map(([evId, grp]) => `
-              <div class="bg-[#F9FAF8] p-3 rounded-2xl border border-gray-200/80 space-y-2">
-                <div class="font-bold text-xs text-[#4A7C6F] pb-1.5 border-b border-gray-200">
-                  <i class="fa-solid fa-calendar-day mr-1"></i>${grp.eventName}
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      } else {
+        const filteredSashiire = memberSashiire.filter(s => {
+          if (filterEv !== 'all' && s.eventId !== filterEv) return false;
+          if (searchQ) {
+            const matchAuthor = (s.authorName || '').toLowerCase().includes(searchQ);
+            const matchCircle = (s.circle || '').toLowerCase().includes(searchQ);
+            const matchCode = (s.boothCode || '').toLowerCase().includes(searchQ);
+            const matchEv = (s.eventName || '').toLowerCase().includes(searchQ);
+            if (!matchAuthor && !matchCircle && !matchCode && !matchEv) return false;
+          }
+          return true;
+        });
+
+        const sashiireByEvent = {};
+        allEvents.forEach(ev => {
+          const evList = filteredSashiire.filter(s => s.eventId === ev.id);
+          if (evList.length > 0) {
+            sashiireByEvent[ev.id] = { eventName: ev.name, list: evList };
+          }
+        });
+
+        if (Object.keys(sashiireByEvent).length === 0) {
+          listContainer.innerHTML = `<div class="text-center text-xs text-gray-400 py-8">${memberSashiire.length === 0 ? '此成員尚未設定任何 差し入れ 對象' : '找不到符合條件的 差し入れ 紀錄'}</div>`;
+          return;
+        }
+
+        listContainer.innerHTML = Object.entries(sashiireByEvent).map(([evId, grp]) => {
+          const isOpen = !!expandedMap[evId];
+          return `
+            <div class="bg-[#F9FAF8] rounded-2xl border border-gray-200/80 overflow-hidden">
+              <button type="button" onclick="toggleLibMemberEventExpand('${evId}')" class="w-full p-3 flex justify-between items-center text-left hover:bg-gray-100/70 transition select-none">
+                <div class="flex items-center gap-2 min-w-0">
+                  <i class="fa-solid fa-chevron-${isOpen ? 'down' : 'right'} text-xs text-[#4A7C6F] w-3 shrink-0"></i>
+                  <span class="font-bold text-xs text-[#4A7C6F] truncate"><i class="fa-solid fa-calendar-day mr-1"></i>${grp.eventName}</span>
                 </div>
-                <div class="space-y-1.5">
+                <span class="bg-white text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200 shrink-0">${grp.list.length} 位老師</span>
+              </button>
+              ${isOpen ? `
+                <div class="p-3 pt-1.5 space-y-1.5 border-t border-gray-200/80">
                   ${grp.list.map(s => `
                     <div class="bg-white p-2.5 rounded-xl border border-gray-100 flex justify-between items-center text-xs">
                       <div>
                         <span class="font-bold text-gray-800">${s.authorName}</span>
-                        <span class="text-gray-400 ml-1">(${s.boothCode} · ${s.circle})</span>
+                        <span class="text-gray-400 ml-1">(${s.boothCode || ''} · ${s.circle || ''})</span>
                       </div>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${s.given ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
                         ${s.given ? '已交付 ✓' : '待交付'}
@@ -4662,11 +4957,74 @@
                     </div>
                   `).join('')}
                 </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderMemberLibraryDetailModal() {
+      const m = state.libMemberModalName;
+      if (!m) return;
+      const subTab = state.libMemberSubTab || 'items';
+      const imgMode = state.libMemberImageMode || 'medium';
+      const filterEv = state.libMemberFilterEvent || 'all';
+      const filterTag = state.libMemberFilterTag || 'all';
+      const { allEvents, memberItems, memberSashiire, memberTags } = getMemberLibraryRawCollections(m);
+
+      showModal(`
+        <div class="flex flex-col h-full">
+          <div class="sticky top-0 bg-white z-10 flex justify-between items-center mb-3 pb-2 border-b shrink-0">
+            <div>
+              <h3 class="font-bold text-base text-[#2C3531]"><i class="fa-solid fa-user text-[#4A7C6F] mr-1.5"></i>${m} 的活動清單</h3>
+              <p class="text-xs text-gray-400">查看各場次購買商品與 差し入れ 送禮紀錄</p>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-lg flex items-center justify-center shrink-0" aria-label="關閉">&times;</button>
+          </div>
+
+          <div class="flex justify-between items-center mb-3 gap-2 flex-wrap shrink-0">
+            <div class="bg-gray-100 p-1 rounded-full flex text-xs">
+              <button onclick="setLibMemberSubTab('items')" class="px-3 py-1 rounded-full font-bold ${subTab === 'items' ? 'bg-[#4A7C6F] text-white shadow-sm' : 'text-gray-600'}">購買商品 (${memberItems.length})</button>
+              <button onclick="setLibMemberSubTab('sashiire')" class="px-3 py-1 rounded-full font-bold ${subTab === 'sashiire' ? 'bg-[#4A7C6F] text-white shadow-sm' : 'text-gray-600'}">差し入れ (${memberSashiire.length})</button>
+            </div>
+
+            ${subTab === 'items' ? `
+              <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl text-[11px]">
+                <button onclick="setLibMemberImageMode('small')" class="px-2 py-0.5 rounded ${imgMode === 'small' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">小圖</button>
+                <button onclick="setLibMemberImageMode('medium')" class="px-2 py-0.5 rounded ${imgMode === 'medium' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">中圖</button>
+                <button onclick="setLibMemberImageMode('large')" class="px-2 py-0.5 rounded ${imgMode === 'large' ? 'bg-[#4A7C6F] text-white font-bold' : 'text-gray-600'}">大圖</button>
               </div>
-            `).join('')
-          )}
+            ` : ''}
+          </div>
+
+          <div class="bg-[#F9FAF8] p-2.5 rounded-2xl border border-gray-200/80 mb-3 space-y-2 shrink-0">
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+              <input id="lib-member-search-input" type="text" value="${(state.libMemberSearch || '').replace(/"/g, '&quot;')}" oninput="setLibMemberSearch(this.value)" placeholder="${subTab === 'items' ? '搜尋商品名稱、作者、社團、攤位或標籤...' : '搜尋作者名稱、社團或攤位...'}" class="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-8 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#4A7C6F]" />
+              <button id="lib-member-search-clear" type="button" onclick="clearLibMemberSearch()" class="${(state.libMemberSearch || '').trim() ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1" title="清除搜尋">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <div class="grid ${subTab === 'items' ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+              <select onchange="setLibMemberFilterEvent(this.value)" class="bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
+                <option value="all" ${filterEv === 'all' ? 'selected' : ''}>所有展會場次</option>
+                ${allEvents.map(ev => `<option value="${ev.id}" ${filterEv === ev.id ? 'selected' : ''}>${ev.name}</option>`).join('')}
+              </select>
+              ${subTab === 'items' ? `
+                <select onchange="setLibMemberFilterTag(this.value)" class="bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs text-gray-700 font-medium">
+                  <option value="all" ${filterTag === 'all' ? 'selected' : ''}>所有標籤分類</option>
+                  ${Array.from(memberTags).map(t => `<option value="${t}" ${filterTag === t ? 'selected' : ''}>#${t}</option>`).join('')}
+                </select>
+              ` : ''}
+            </div>
+          </div>
+
+          <div id="lib-member-detail-list-container" class="flex-1 overflow-y-auto pr-0.5 space-y-2.5"></div>
         </div>
-      `);
+      `, 'w-full max-w-lg h-[92vh] max-h-[92vh] overflow-hidden flex flex-col rounded-t-2xl sm:rounded-2xl p-5 shadow-xl bg-white');
+
+      renderMemberLibraryDetailList();
     }
 
     function openEditLibraryAuthorModal(authorName) {
@@ -4748,9 +5106,15 @@
     }
 
     function setLibrarySubTab(tab) { state.librarySubTab = tab; render(); }
-    function setLibrarySearch(val) { state.librarySearch = val; render(); }
-    function setLibraryFilterEvent(val) { state.libraryFilterEvent = val; render(); }
-    function setLibraryFilterTag(val) { state.libraryFilterTag = val; render(); }
+    function setLibrarySearch(val) { state.librarySearch = val; renderFavoritesListContent(); }
+    function clearLibrarySearch() {
+      state.librarySearch = '';
+      const inp = document.getElementById('library-search-input');
+      if (inp) inp.value = '';
+      renderFavoritesListContent();
+    }
+    function setLibraryFilterEvent(val) { state.libraryFilterEvent = val; renderFavoritesListContent(); }
+    function setLibraryFilterTag(val) { state.libraryFilterTag = val; renderFavoritesListContent(); }
 
     function selectEvent(id) { state.activeEventId = id; render(); }
 
@@ -5484,6 +5848,10 @@
             <label class="text-xs text-gray-500">商品名稱 *</label>
             <input id="it-name" type="text" value="${prefillName.replace(/"/g, '&quot;')}" placeholder="例如：新刊 / 壓克力立牌" class="w-full border rounded-xl px-3 py-2 text-sm mt-1" />
           </div>
+          <div>
+            <label class="text-xs text-gray-500">商品備忘錄 (選填)</label>
+            <textarea id="it-memo" rows="2" placeholder="例：限定特典、裝袋提醒、注意版本..." class="w-full border rounded-xl px-3 py-2 text-sm mt-1">${(prefillData && prefillData.memo) ? prefillData.memo : ''}</textarea>
+          </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-xs text-gray-500">單價 (${curEv.currency || 'JPY'}) (選填)</label>
@@ -5680,6 +6048,7 @@
       });
       openNewItemModal(boothId, {
         name: src.name || '',
+        memo: src.memo || '',
         price: src.price || '',
         reserve: src.reserve || 0,
         links: Array.isArray(src.links) ? [...src.links] : (src.link ? [src.link] : ['']),
@@ -5749,6 +6118,7 @@
 
     async function createItem(boothId) {
       const name = document.getElementById('it-name').value.trim();
+      const memo = (document.getElementById('it-memo')?.value || '').trim();
       const price = parseInt(document.getElementById('it-price').value) || 0;
       const reserve = Math.max(0, parseInt(document.getElementById('it-reserve').value) || 0);
       const links = Array.from(document.querySelectorAll('.new-it-link')).map(i => i.value.trim()).filter(Boolean);
@@ -5785,6 +6155,62 @@
       };
       closeModal();
       saveData(false, `events/${state.activeEventId}/booths/${boothId}/items/${itemId}`, b.items[itemId]);
+    }
+
+    function openQuickMemberReqModal(boothId, itemId) {
+      const evId = state.activeEventId;
+      const b = state.events[evId]?.booths?.[boothId];
+      const it = b?.items?.[itemId];
+      if (!b || !it) return;
+
+      showModal(`
+        <div class="flex justify-between items-center mb-3">
+          <div class="min-w-0 pr-2">
+            <h3 class="font-bold text-base text-[#2C3531] truncate">成員需求量 · ${it.name}</h3>
+            <p class="text-xs text-gray-400 truncate">${b.code || ''} ${b.circle || ''}</p>
+          </div>
+          <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-lg flex items-center justify-center shrink-0">&times;</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 mb-4">
+          ${state.members.map((m, idx) => {
+            const reqVal = (it.orders && it.orders[m] && it.orders[m].req) || 0;
+            return `
+              <div class="bg-[#F4F5F0] p-2.5 rounded-2xl border border-gray-200/80 flex flex-col items-center justify-between gap-2">
+                <span class="text-xs font-bold text-[#2C3531] text-center truncate w-full" title="${m}">${m}</span>
+                <div class="flex items-center justify-between w-full gap-1">
+                  <button type="button" onclick="stepInput('quick-req-${idx}', -1)" class="w-8 h-8 rounded-full bg-white shadow text-gray-700 font-bold text-base flex items-center justify-center shrink-0 active:scale-95">-</button>
+                  <input id="quick-req-${idx}" data-member="${m.replace(/"/g, '&quot;')}" type="number" value="${reqVal}" min="0" class="quick-member-req-input w-8 text-center bg-transparent font-bold text-base text-[#2C3531]" />
+                  <button type="button" onclick="stepInput('quick-req-${idx}', 1)" class="w-8 h-8 rounded-full bg-[#4A7C6F] text-white shadow font-bold text-base flex items-center justify-center shrink-0 active:scale-95">+</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" onclick="saveQuickMemberReq('${boothId}', '${itemId}')" class="w-full btn-primary py-3 rounded-xl font-bold text-sm shadow-sm">儲存需求數量</button>
+      `);
+    }
+
+    function saveQuickMemberReq(boothId, itemId) {
+      const evId = state.activeEventId;
+      const it = state.events[evId]?.booths?.[boothId]?.items?.[itemId];
+      if (!it) return;
+      if (!it.orders) it.orders = {};
+
+      document.querySelectorAll('.quick-member-req-input').forEach(inp => {
+        const m = inp.dataset.member;
+        const newReq = Math.max(0, parseInt(inp.value) || 0);
+        if (!it.orders[m]) it.orders[m] = { req: 0, bought: 0 };
+        it.orders[m].req = newReq;
+      });
+
+      const totalReq = state.members.reduce((s, m) => s + ((it.orders[m] && it.orders[m].req) || 0), 0);
+      const totalBought = state.members.reduce((s, m) => s + ((it.orders[m] && it.orders[m].bought) || 0), 0);
+      const allMet = totalReq > 0 && totalBought >= totalReq;
+      if (allMet && totalBought > 0) it.status = 'done';
+      else if (it.status === 'done' && !allMet) it.status = 'pending';
+
+      closeModal();
+      saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, it);
     }
 
     function toggleItemEdit(itemId) { state.editingItems[itemId] = !state.editingItems[itemId]; render(); }
@@ -5825,9 +6251,12 @@
       const tags = rawTags ? rawTags.split(/[,，]/).map(t => t.trim()).filter(Boolean) : [];
       const selectedAuthors = Array.from(document.querySelectorAll(`.edit-item-author-chk-${itemId}:checked`)).map(c => c.value);
       const extraInp = document.getElementById(`edit-item-extra-author-inp-${itemId}`);
+      const extraLinkInp = document.getElementById(`edit-item-extra-author-link-${itemId}`);
       if (extraInp && extraInp.value.trim()) {
         const extraName = extraInp.value.trim();
+        const extraLink = extraLinkInp ? extraLinkInp.value.trim() : '';
         if (!selectedAuthors.includes(extraName)) selectedAuthors.push(extraName);
+        syncNewAuthorToBoothAndFavorites(boothId, extraName, extraLink);
       }
 
       it.name = name;
