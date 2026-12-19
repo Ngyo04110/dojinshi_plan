@@ -1197,6 +1197,17 @@
                 : (state.itemImageMode === 'small' ? 'w-10 h-10' : state.itemImageMode === 'large' ? 'w-24 h-24' : 'w-16 h-16');
               imgSlot.innerHTML = it.itemImage ? renderImgTag(it.itemImage, `${imgSizeClass} object-cover rounded-lg border border-white shrink-0 transition-all`) : '';
             }
+            const ordersSlot = itemCard.querySelector('.edit-item-orders-slot');
+            if (ordersSlot) {
+              const ordersHtml = Object.entries(it.orders || {})
+                .filter(([_, o]) => (o.req || 0) > 0)
+                .map(([m, o]) => `<span class="inline-block bg-white/80 text-gray-800 text-[11px] px-2 py-0.5 rounded mr-1 mb-0.5 border border-gray-200/60 font-medium">${m} ×${o.req}</span>`)
+                .join('');
+              ordersSlot.innerHTML = ordersHtml;
+              if (state.editSideBySide) {
+                ordersSlot.classList.toggle('hidden', !ordersHtml);
+              }
+            }
             return true;
           }
         }
@@ -2205,7 +2216,7 @@
                       ` : ''}
                       ${tagsHtml ? `<div class="leading-tight">${tagsHtml}</div>` : ''}
                       ${(it.reserve || 0) > 0 ? `<div><span class="bg-emerald-700 text-white px-1.5 py-0.5 rounded font-bold text-[10px]">留貨: ${it.reserve}</span></div>` : ''}
-                      ${ordersHtml ? `<div class="leading-tight">${ordersHtml}</div>` : ''}
+                      <div class="edit-item-orders-slot leading-tight ${ordersHtml ? '' : 'hidden'}">${ordersHtml}</div>
                     </div>
                     <div class="flex items-center justify-between pt-1.5 border-t border-white/60">
                       <div class="flex items-center gap-0.5">
@@ -2237,7 +2248,7 @@
                         <div class="flex items-center gap-2 flex-wrap text-xs">
                           <span class="text-[#D96B43] font-bold">${formatCurrency(it.price, currentEv.id)}</span>
                           ${(it.reserve || 0) > 0 ? `<span class="bg-emerald-700 text-white px-1.5 py-0.5 rounded font-bold text-[10px]">留貨: ${it.reserve}</span>` : ''}
-                          <span class="font-normal text-gray-700 text-[11px]">${ordersHtml}</span>
+                          <span class="edit-item-orders-slot font-normal text-gray-700 text-[11px]">${ordersHtml}</span>
                         </div>
                       </div>
                     </div>
