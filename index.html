@@ -6147,7 +6147,7 @@
       const finalItemImg = await externalizeLargeImage(tempNewItemImg || '');
 
       b.items[itemId] = {
-        id: itemId, name, price, reserve, reserveBought: 0,
+        id: itemId, name, memo, price, reserve, reserveBought: 0,
         links: links.length > 0 ? links : [''],
         tags, authors: selectedAuthors,
         status: 'pending', itemImage: finalItemImg, divisionCompleted: false,
@@ -6179,7 +6179,7 @@
                 <span class="text-xs font-bold text-[#2C3531] text-center truncate w-full" title="${m}">${m}</span>
                 <div class="flex items-center justify-between w-full gap-1">
                   <button type="button" onclick="stepInput('quick-req-${idx}', -1)" class="w-8 h-8 rounded-full bg-white shadow text-gray-700 font-bold text-base flex items-center justify-center shrink-0 active:scale-95">-</button>
-                  <input id="quick-req-${idx}" data-member="${m.replace(/"/g, '&quot;')}" type="number" value="${reqVal}" min="0" class="quick-member-req-input w-8 text-center bg-transparent font-bold text-base text-[#2C3531]" />
+                  <input id="quick-req-${idx}" data-member-index="${idx}" data-member="${m.replace(/"/g, '&quot;')}" type="number" value="${reqVal}" min="0" class="quick-member-req-input w-8 text-center bg-transparent font-bold text-base text-[#2C3531]" />
                   <button type="button" onclick="stepInput('quick-req-${idx}', 1)" class="w-8 h-8 rounded-full bg-[#4A7C6F] text-white shadow font-bold text-base flex items-center justify-center shrink-0 active:scale-95">+</button>
                 </div>
               </div>
@@ -6194,12 +6194,16 @@
       const evId = state.activeEventId;
       const it = state.events[evId]?.booths?.[boothId]?.items?.[itemId];
       if (!it) return;
-      if (!it.orders) it.orders = {};
+      if (!it.orders || typeof it.orders !== 'object') it.orders = {};
 
-      document.querySelectorAll('.quick-member-req-input').forEach(inp => {
-        const m = inp.dataset.member;
-        const newReq = Math.max(0, parseInt(inp.value) || 0);
-        if (!it.orders[m]) it.orders[m] = { req: 0, bought: 0 };
+      document.querySelectorAll('#modal-box .quick-member-req-input').forEach(inp => {
+        const idx = Number(inp.dataset.memberIndex);
+        const m = Number.isInteger(idx) && state.members[idx] ? state.members[idx] : inp.dataset.member;
+        if (!m) return;
+        const newReq = Math.max(0, parseInt(inp.value, 10) || 0);
+        if (!it.orders[m] || typeof it.orders[m] !== 'object') {
+          it.orders[m] = { req: 0, bought: 0 };
+        }
         it.orders[m].req = newReq;
       });
 
@@ -6244,6 +6248,8 @@
         alert('商品名稱不能為空');
         return false;
       }
+      const memoEl = document.getElementById(`edit-it-memo-${itemId}`);
+      const memo = memoEl ? memoEl.value.trim() : (it.memo || '');
       const price = parseInt(document.getElementById(`edit-it-price-${itemId}`).value) || 0;
       const reserve = Math.max(0, parseInt(document.getElementById(`edit-it-reserve-${itemId}`).value) || 0);
       const links = Array.from(document.querySelectorAll(`.item-link-input-${itemId}`)).map(i => i.value.trim()).filter(Boolean);
@@ -6260,6 +6266,7 @@
       }
 
       it.name = name;
+      it.memo = memo;
       it.price = price;
       it.reserve = reserve;
       it.links = links.length > 0 ? links : [''];
