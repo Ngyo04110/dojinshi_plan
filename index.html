@@ -4053,11 +4053,14 @@
       booths.forEach(b => {
         Object.values(b.items || {}).forEach(it => {
           const totalReq = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].req) || 0), 0);
-          const totalBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
+          const ordersBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
+          const reserveBought = getItemReserveBought(it);
+          const totalBought = ordersBought + reserveBought;
           if (totalBought > 0 && totalBought < totalReq) {
             divisionItems.push({
               boothId: b.id, itemId: it.id, boothCode: b.code, circle: b.circle,
               itemName: it.name, price: it.price, totalReq, totalBought,
+              ordersBought, reserveBought,
               itemImage: it.itemImage, divisionCompleted: !!it.divisionCompleted
             });
           }
