@@ -1112,18 +1112,20 @@
         if (boothCard) {
           const itemBox = boothCard.querySelector(`[data-run-item-id="${itemId}"]`);
           if (itemBox) {
+            const { nonReserveReq, nonReserveBought } = getItemNonReserveCounts(it);
             const dimmed = isItemDimmed(it);
-            const isFulfilled = (totalReq > 0 && totalBought >= totalReq) || (totalReq === 0 && it.status === 'done');
-            const isNonReserveFulfilled = isRunItemNonReserveFulfilled(it);
+            const isFulfilled = nonReserveReq > 0 && nonReserveBought >= nonReserveReq;
+            const isNonReserveFulfilled = isFulfilled;
             const currentRunner = state.activeRunner || 'all';
             const runnerPurchasedCount = currentRunner !== 'all' ? ((it.purchasedBy && it.purchasedBy[currentRunner]) || 0) : totalBought;
 
-            const displayBoughtNum = Math.max(0, totalBought - reserveBought);
-            const displayReqNum = Math.max(0, totalReq - reserveQty);
+            const displayBoughtNum = nonReserveBought;
+            const displayReqNum = nonReserveReq;
             const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
             const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
-            const whiteVeil = dimmed || isFulfilled || isNonReserveFulfilled;
+            const isSoldoutOnly = it.status === 'soldout' && !isFulfilled;
+            const whiteVeil = !isSoldoutOnly && (dimmed || isFulfilled);
             const whiteVeilClass = isNonReserveFulfilled && !dimmed && !isFulfilled
               ? 'bg-white/75 border border-gray-200/90 opacity-75'
               : 'bg-white/80 border border-gray-200 opacity-50';
@@ -1540,7 +1542,7 @@
 
     function isReserveBoothAllDone(b) {
       const items = Object.values((b && b.items) || {}).filter(it => (Number(it.reserve) || 0) > 0);
-      return items.length > 0 && items.every(it => getItemReserveBought(it) >= (Number(it.reserve) || 0) || it.status === 'soldout' || it.status === 'skip');
+      return items.length > 0 && items.every(it => getItemReserveBought(it) >= (Number(it.reserve) || 0));
     }
 
     function getBoothFlyers(b) {
@@ -1568,19 +1570,27 @@
       return Object.values(b.items).sort((a, b) => (a.order || 0) - (b.order || 0));
     }
 
-    function isItemDimmed(it) {
-      if (!it) return false;
-      if (it.status === 'soldout' || it.status === 'skip' || it.divisionCompleted) return true;
+    function getItemNonReserveCounts(it) {
       const totalReq = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].req) || 0), 0);
       const totalBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
-      return totalReq > 0 && totalBought >= totalReq;
+      const reserveQty = Number(it.reserve) || 0;
+      const reserveBought = getItemReserveBought(it);
+      const nonReserveReq = Math.max(0, totalReq - reserveQty);
+      const nonReserveBought = Math.max(0, totalBought - reserveBought);
+      return { totalReq, totalBought, reserveQty, reserveBought, nonReserveReq, nonReserveBought };
+    }
+
+    function isItemDimmed(it) {
+      if (!it) return false;
+      if (it.status === 'skip' || it.divisionCompleted) return true;
+      const { nonReserveReq, nonReserveBought } = getItemNonReserveCounts(it);
+      return nonReserveReq > 0 && nonReserveBought >= nonReserveReq;
     }
 
     function isBoothAllDone(b) {
       const items = Object.values((b && b.items) || {}).filter(it => {
-        const reqSum = Object.values(it.orders || {}).reduce((s, o) => s + (o.req || 0), 0);
-        const reserveQty = Number(it.reserve) || 0;
-        return reqSum > 0 && reserveQty < reqSum;
+        const { nonReserveReq } = getItemNonReserveCounts(it);
+        return nonReserveReq > 0;
       });
       return items.length > 0 && items.every(it => isItemDimmed(it));
     }
@@ -2923,7 +2933,7 @@
           const allBoothItems = getSortedItems(b);
           const reserveItems = allBoothItems.filter(it => (Number(it.reserve) || 0) > 0);
           const rInfo = getBoothReserveInfo(b);
-          const isAllResDone = isReserveBoothAllDone(b);
+          const isAllResDone = isReserveBoothAllDone(b); // 僅看留貨取貨進度，跑攤售空不影響留貨灰階
           const isCollapsed = !!state.collapsedReserveBooths[b.id];
           const isEditingRes = !!state.editingReserveBooths[b.id];
           const boothMapImgSize = state.runImageMode === 'small' ? 'w-9 h-9' : state.runImageMode === 'large' ? 'w-20 h-20' : 'w-12 h-12';
@@ -3009,7 +3019,7 @@
                   ${reserveItems.map(it => {
                     const resQty = Number(it.reserve) || 0;
                     const resBought = getItemReserveBought(it);
-                    const isResDone = resBought >= resQty || it.status === 'soldout' || it.status === 'skip';
+                    const isResDone = resQty > 0 && resBought >= resQty;
                     const runImgClass = state.runSideBySide
                       ? (state.runImageMode === 'small' ? 'w-9 h-9' : state.runImageMode === 'large' ? 'w-16 h-16' : 'w-12 h-12')
                       : (state.runImageMode === 'small' ? 'w-10 h-10' : state.runImageMode === 'large' ? 'w-24 h-24' : 'w-16 h-16');
@@ -3035,7 +3045,10 @@
                             </div>
                           </div>
                           ${resBuyerLabels ? `<div class="flex flex-wrap gap-1">${resBuyerLabels}</div>` : ''}
-                          <button type="button" onclick="toggleReserveItemDone('${b.id}', '${it.id}')" class="w-full py-1 rounded text-[11px] font-bold border ${resBought >= resQty ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">已取齊</button>
+                          <div class="flex gap-1">
+                            <button type="button" onclick="openEditReserveTakersModal('${b.id}', '${it.id}')" class="px-2 py-1 rounded text-[11px] font-bold border bg-white text-[#4A7C6F] border-[#4A7C6F]/40 shrink-0" title="編輯誰拿了留貨">編輯</button>
+                            <button type="button" onclick="toggleReserveItemDone('${b.id}', '${it.id}')" class="flex-1 py-1 rounded text-[11px] font-bold border ${resBought >= resQty ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">已取齊</button>
+                          </div>
                         </div>
                         <div class="flex items-center justify-between bg-white px-2 py-1.5 rounded-xl border border-gray-200">
                           <button type="button" onclick="updateReserveBoughtQty('${b.id}', '${it.id}', -1)" class="w-6 h-6 rounded bg-gray-100 font-bold text-gray-600 text-xs">-</button>
@@ -3056,7 +3069,10 @@
                               <div class="text-xs font-bold text-[#D96B43] mt-0.5">${formatCurrency(it.price, currentEv.id)}</div>
                             </div>
                           </div>
-                          <button type="button" onclick="toggleReserveItemDone('${b.id}', '${it.id}')" class="px-2 py-1 rounded text-[11px] font-bold border shrink-0 ${resBought >= resQty ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">已取齊</button>
+                          <div class="flex gap-1 shrink-0">
+                            <button type="button" onclick="openEditReserveTakersModal('${b.id}', '${it.id}')" class="px-2 py-1 rounded text-[11px] font-bold border bg-white text-[#4A7C6F] border-[#4A7C6F]/40" title="編輯誰拿了留貨">編輯</button>
+                            <button type="button" onclick="toggleReserveItemDone('${b.id}', '${it.id}')" class="px-2 py-1 rounded text-[11px] font-bold border ${resBought >= resQty ? 'bg-[#4A7C6F] text-white border-[#4A7C6F]' : 'bg-white text-gray-700 border-gray-300'}">已取齊</button>
+                          </div>
                         </div>
                         <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-gray-200 mt-2">
                           <span class="text-xs font-bold text-gray-700">
@@ -3191,16 +3207,17 @@
                 ].join('');
 
                 const currentRunner = state.activeRunner || 'all';
+                const { nonReserveReq, nonReserveBought } = getItemNonReserveCounts(it);
                 const dimmed = isItemDimmed(it);
-                const isFulfilled = (totalReq > 0 && totalBought >= totalReq) || (totalReq === 0 && it.status === 'done');
-                const isNonReserveFulfilled = isRunItemNonReserveFulfilled(it);
+                const isFulfilled = nonReserveReq > 0 && nonReserveBought >= nonReserveReq;
+                const isNonReserveFulfilled = isFulfilled;
 
-                const displayBoughtNum = Math.max(0, totalBought - reserveBought);
-                const displayReqNum = Math.max(0, totalReq - reserveQty);
+                const displayBoughtNum = nonReserveBought;
+                const displayReqNum = nonReserveReq;
                 const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
                 const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
-                const whiteVeil = dimmed || isFulfilled || isNonReserveFulfilled;
+                const whiteVeil = dimmed || isFulfilled;
                 const whiteVeilClass = isNonReserveFulfilled && !dimmed && !isFulfilled
                   ? 'bg-white/75 border border-gray-200/90 opacity-75'
                   : 'bg-white/80 border border-gray-200 opacity-50';
@@ -3380,14 +3397,12 @@
 
       item.reserveBought = nextResBought;
       if (!item.reservePurchasedBy) item.reservePurchasedBy = {};
-      if (!item.purchasedBy) item.purchasedBy = {};
 
       if (runnerName) {
         item.reservePurchasedBy[runnerName] = Math.max(0, (item.reservePurchasedBy[runnerName] || 0) + actualDelta);
-        item.purchasedBy[runnerName] = Math.max(0, (item.purchasedBy[runnerName] || 0) + actualDelta);
       }
 
-      updateTotalBoughtQty(boothId, itemId, actualDelta, runnerName);
+      // 留貨取貨獨立於跑攤已買數，避免留貨清單未取齊卻讓跑攤清單變「買齊」蒙灰
       saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, item);
     }
 
@@ -3535,6 +3550,133 @@
       closeModal();
       applyReservePurchaseChange(boothId, itemId, -1, takerName);
       render();
+    }
+
+    function openEditReserveTakersModal(boothId, itemId) {
+      const evId = state.activeEventId;
+      const item = state.events[evId]?.booths?.[boothId]?.items?.[itemId];
+      if (!item) return;
+
+      const resMax = Number(item.reserve) || 0;
+      const reserveBy = item.reservePurchasedBy || {};
+      const eventRunners = (state.runnersByEvent && state.runnersByEvent[evId]) || [];
+      const candidates = Array.from(new Set([
+        ...eventRunners,
+        ...state.members,
+        ...Object.keys(reserveBy)
+      ])).filter(Boolean);
+
+      window._tempReserveTakers = {};
+      candidates.forEach(name => {
+        window._tempReserveTakers[name] = Math.max(0, Number(reserveBy[name]) || 0);
+      });
+
+      const renderBody = () => {
+        const list = Object.keys(window._tempReserveTakers);
+        const sumQty = list.reduce((s, n) => s + (Number(window._tempReserveTakers[n]) || 0), 0);
+        const overMax = sumQty > resMax;
+
+        showModal(`
+          <div class="flex justify-between items-center mb-3">
+            <div class="min-w-0 pr-2">
+              <h3 class="font-bold text-base text-[#2C3531] truncate">編輯留貨取貨人 · ${item.name}</h3>
+              <p class="text-xs ${overMax ? 'text-red-600 font-bold' : 'text-gray-500'}">
+                已分配 <span id="res-taker-sum">${sumQty}</span> / 留貨總數 ${resMax} 件${overMax ? '（已超過留貨上限）' : ''}
+              </p>
+            </div>
+            <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-lg flex items-center justify-center shrink-0">&times;</button>
+          </div>
+
+          <div class="space-y-2 mb-3 max-h-[50vh] overflow-y-auto pr-0.5">
+            ${list.map((name, idx) => {
+              const cnt = Number(window._tempReserveTakers[name]) || 0;
+              return `
+                <div class="flex justify-between items-center bg-[#F4F5F0] px-3 py-2 rounded-xl border border-gray-200/80">
+                  <span class="text-sm font-bold text-[#2C3531] truncate pr-2">${name}</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="stepReserveTakerDraft(${idx}, -1)" class="w-7 h-7 rounded-full bg-white shadow text-gray-700 font-bold">-</button>
+                    <input id="res-taker-input-${idx}" type="number" min="0" value="${cnt}" onchange="setReserveTakerDraft(${idx}, this.value)" class="w-12 text-center bg-white border rounded-lg py-0.5 font-bold text-sm" />
+                    <button type="button" onclick="stepReserveTakerDraft(${idx}, 1)" class="w-7 h-7 rounded-full bg-[#4A7C6F] text-white shadow font-bold">+</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="flex gap-2 mb-4">
+            <input id="res-taker-new-name" type="text" placeholder="新增其他成員／跑攤人..." class="flex-1 border rounded-xl px-3 py-2 text-xs" />
+            <button type="button" onclick="addReserveTakerDraft()" class="px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold shrink-0">+ 加入</button>
+          </div>
+
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-bold text-xs">取消</button>
+            <button type="button" onclick="saveEditReserveTakersModal('${boothId}', '${itemId}')" class="flex-1 btn-primary py-2.5 rounded-xl font-bold text-xs shadow-sm">儲存取貨紀錄</button>
+          </div>
+        `);
+      };
+
+      window._rerenderReserveTakersModal = renderBody;
+      renderBody();
+    }
+
+    function stepReserveTakerDraft(idx, delta) {
+      const names = Object.keys(window._tempReserveTakers || {});
+      const name = names[idx];
+      if (!name) return;
+      window._tempReserveTakers[name] = Math.max(0, (Number(window._tempReserveTakers[name]) || 0) + delta);
+      if (typeof window._rerenderReserveTakersModal === 'function') window._rerenderReserveTakersModal();
+    }
+
+    function setReserveTakerDraft(idx, rawVal) {
+      const names = Object.keys(window._tempReserveTakers || {});
+      const name = names[idx];
+      if (!name) return;
+      window._tempReserveTakers[name] = Math.max(0, parseInt(rawVal, 10) || 0);
+      if (typeof window._rerenderReserveTakersModal === 'function') window._rerenderReserveTakersModal();
+    }
+
+    function addReserveTakerDraft() {
+      const inp = document.getElementById('res-taker-new-name');
+      if (!inp) return;
+      const name = inp.value.trim();
+      if (!name) return alert('請輸入成員名稱');
+      if (!window._tempReserveTakers) window._tempReserveTakers = {};
+      if (window._tempReserveTakers[name] === undefined) window._tempReserveTakers[name] = 0;
+      if (typeof window._rerenderReserveTakersModal === 'function') window._rerenderReserveTakersModal();
+    }
+
+    function saveEditReserveTakersModal(boothId, itemId) {
+      const evId = state.activeEventId;
+      const item = state.events[evId]?.booths?.[boothId]?.items?.[itemId];
+      if (!item) return;
+
+      const resMax = Number(item.reserve) || 0;
+      const draft = window._tempReserveTakers || {};
+      const cleaned = {};
+      let sumQty = 0;
+
+      Object.entries(draft).forEach(([name, cnt]) => {
+        const n = Math.max(0, parseInt(cnt, 10) || 0);
+        if (n > 0) {
+          cleaned[name] = n;
+          sumQty += n;
+        }
+        if (n > 0) {
+          if (!state.members.includes(name)) state.members.push(name);
+          if (!state.runnersByEvent[evId]) state.runnersByEvent[evId] = [];
+          if (!state.runnersByEvent[evId].includes(name)) state.runnersByEvent[evId].push(name);
+        }
+      });
+
+      if (sumQty > resMax) {
+        return alert(`已分配總數 (${sumQty}) 不可超過留貨總數 (${resMax})！`);
+      }
+
+      item.reservePurchasedBy = cleaned;
+      item.reserveBought = sumQty;
+
+      closeModal();
+      saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, item);
     }
 
     function openReserveImagesLightbox(boothId, startIdx = 0) {
@@ -6757,9 +6899,8 @@
       const runner = state.activeRunner || 'all';
 
       if (status === 'done') {
-        const totalReq = state.members.reduce((s, m) => s + ((item.orders && item.orders[m] && item.orders[m].req) || 0), 0);
-        const totalBought = state.members.reduce((s, m) => s + ((item.orders && item.orders[m] && item.orders[m].bought) || 0), 0);
-        const isAlreadyFulfilled = (totalReq > 0 && totalBought >= totalReq) || (totalReq === 0 && item.status === 'done');
+        const { nonReserveReq, nonReserveBought, reserveBought } = getItemNonReserveCounts(item);
+        const isAlreadyFulfilled = nonReserveReq > 0 && nonReserveBought >= nonReserveReq;
 
         if (isAlreadyFulfilled) {
           item.status = 'pending';
@@ -6771,8 +6912,11 @@
           saveData(false, `events/${state.activeEventId}/booths/${boothId}/items/${itemId}`, item);
           return;
         } else {
-          if (totalReq > 0 && totalBought < totalReq && runner === 'all') {
-            const remainingQty = totalReq - totalBought;
+          const targetBoughtTotal = nonReserveReq + reserveBought;
+          const currentBoughtTotal = state.members.reduce((s, m) => s + ((item.orders && item.orders[m] && item.orders[m].bought) || 0), 0);
+          const remainingQty = Math.max(0, targetBoughtTotal - currentBoughtTotal);
+
+          if (remainingQty > 0 && runner === 'all') {
             openAllOverviewAddBuyerModal(boothId, itemId, remainingQty);
             return;
           }
@@ -6780,12 +6924,15 @@
           item.status = 'done';
           if (item.divisionCompleted) item.divisionCompleted = false;
           let addedTotal = 0;
+          let needToAdd = remainingQty;
           state.members.forEach(m => {
-            if (item.orders[m]) {
-              const diff = Math.max(0, item.orders[m].req - item.orders[m].bought);
-              addedTotal += diff;
-              item.orders[m].bought = item.orders[m].req;
-            }
+            if (needToAdd <= 0) return;
+            if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
+            const room = Math.max(0, (item.orders[m].req || 0) - (item.orders[m].bought || 0));
+            const inc = Math.min(room, needToAdd);
+            item.orders[m].bought = (item.orders[m].bought || 0) + inc;
+            needToAdd -= inc;
+            addedTotal += inc;
           });
           if (addedTotal > 0 && runner !== 'all') {
             if (!item.purchasedBy) item.purchasedBy = {};
