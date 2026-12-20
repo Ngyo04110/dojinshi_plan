@@ -1119,11 +1119,8 @@
 
             const displayBoughtNum = Math.max(0, totalBought - reserveBought);
             const displayReqNum = Math.max(0, totalReq - reserveQty);
-            const runnerDisplayBought = Math.max(0, runnerPurchasedCount - reserveBought);
-            const qtyDisplay = currentRunner !== 'all'
-              ? `${runnerDisplayBought}/${displayReqNum}`
-              : `${displayBoughtNum}/${displayReqNum}`;
-            const qtyColorClass = (currentRunner !== 'all' ? runnerDisplayBought : displayBoughtNum) >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
+            const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
+            const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
             if (state.runSideBySide) {
               itemBox.className = `p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}`;
@@ -3178,17 +3175,13 @@
                 ].join('');
 
                 const currentRunner = state.activeRunner || 'all';
-                const runnerPurchasedCount = currentRunner !== 'all' ? (purchasedBy[currentRunner] || 0) : totalBought;
                 const dimmed = isItemDimmed(it);
                 const isFulfilled = (totalReq > 0 && totalBought >= totalReq) || (totalReq === 0 && it.status === 'done');
 
                 const displayBoughtNum = Math.max(0, totalBought - reserveBought);
                 const displayReqNum = Math.max(0, totalReq - reserveQty);
-                const runnerDisplayBought = Math.max(0, runnerPurchasedCount - reserveBought);
-                const qtyDisplay = currentRunner !== 'all'
-                  ? `${runnerDisplayBought}/${displayReqNum}`
-                  : `${displayBoughtNum}/${displayReqNum}`;
-                const qtyColorClass = (currentRunner !== 'all' ? runnerDisplayBought : displayBoughtNum) >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
+                const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
+                const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
                 return state.runSideBySide ? `
                   <div class="p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}" data-run-item-id="${it.id}">
@@ -4126,6 +4119,61 @@
     }
 
     function setDivisionSubTab(subTab) { state.settleDivisionSubTab = subTab; render(); }
+    function setSettleDivisionSubTab(subTab) { state.settleDivisionSubTab = subTab; render(); }
+
+    function toggleDivisionEdit(itemId) {
+      if (state.divisionEdits[itemId]) {
+        delete state.divisionEdits[itemId];
+      } else {
+        const ev = state.events[state.settleEventId];
+        let targetItem = null;
+        if (ev && ev.booths) {
+          for (const b of Object.values(ev.booths)) {
+            if (b && b.items && b.items[itemId]) {
+              targetItem = b.items[itemId];
+              break;
+            }
+          }
+        }
+        const initMap = {};
+        state.members.forEach(m => {
+          initMap[m] = (targetItem && targetItem.orders && targetItem.orders[m] && targetItem.orders[m].bought) || 0;
+        });
+        state.divisionEdits[itemId] = initMap;
+      }
+      render();
+    }
+
+    function saveDivisionAllocation(boothId, itemId, totalBought) {
+      const evId = state.settleEventId;
+      const item = state.events?.[evId]?.booths?.[boothId]?.items?.[itemId];
+      if (!item) return;
+
+      const inputs = Array.from(document.querySelectorAll(`.div-alloc-input[data-div-item="${itemId}"]`));
+      const allocMap = {};
+      let sum = 0;
+      inputs.forEach(inp => {
+        const m = inp.dataset.member;
+        const val = Math.max(0, parseInt(inp.value, 10) || 0);
+        allocMap[m] = val;
+        sum += val;
+      });
+
+      if (sum !== totalBought) {
+        alert(`分配總數 (${sum}) 與實際買到總數 (${totalBought}) 不符，請調整後再確認。`);
+        return;
+      }
+
+      if (!item.orders) item.orders = {};
+      Object.entries(allocMap).forEach(([m, val]) => {
+        if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
+        item.orders[m].bought = val;
+      });
+
+      item.divisionCompleted = true;
+      delete state.divisionEdits[itemId];
+      saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, item);
+    }
 
     function updateDivisionTempBought(boothId, itemId, member, delta) {
       if (!state.divisionEdits[itemId]) {
