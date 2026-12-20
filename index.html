@@ -3397,12 +3397,58 @@
 
       item.reserveBought = nextResBought;
       if (!item.reservePurchasedBy) item.reservePurchasedBy = {};
+      if (!item.orders) item.orders = {};
 
       if (runnerName) {
         item.reservePurchasedBy[runnerName] = Math.max(0, (item.reservePurchasedBy[runnerName] || 0) + actualDelta);
       }
 
-      // 留貨取貨獨立於跑攤已買數，避免留貨清單未取齊卻讓跑攤清單變「買齊」蒙灰
+      if (actualDelta > 0) {
+        let remaining = actualDelta;
+        // 1. 優先分給有需求且尚未買齊的成員
+        state.members.forEach(m => {
+          if (remaining <= 0) return;
+          if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
+          const req = Number(item.orders[m].req) || 0;
+          const bought = Number(item.orders[m].bought) || 0;
+          if (req > bought) {
+            const add = Math.min(req - bought, remaining);
+            item.orders[m].bought = bought + add;
+            remaining -= add;
+          }
+        });
+        // 2. 若仍有剩餘，優先分給取留貨的人或有需求的成員，最後退回第一位成員
+        if (remaining > 0) {
+          const fallbackMember = (runnerName && (item.orders[runnerName]?.req || 0) > 0)
+            ? runnerName
+            : (state.members.find(m => (item.orders[m]?.req || 0) > 0) || runnerName || state.members[0]);
+          if (fallbackMember) {
+            if (!item.orders[fallbackMember]) item.orders[fallbackMember] = { req: 0, bought: 0 };
+            item.orders[fallbackMember].bought = (Number(item.orders[fallbackMember].bought) || 0) + remaining;
+          }
+        }
+      } else if (actualDelta < 0) {
+        let toRemove = Math.abs(actualDelta);
+        // 優先從非取貨人或已超買/有買到的成員扣回，最後再扣取貨人
+        const orderedForRemove = [
+          ...state.members.filter(m => m !== runnerName).reverse(),
+          ...(runnerName ? [runnerName] : [])
+        ];
+        orderedForRemove.forEach(m => {
+          if (toRemove <= 0) return;
+          const ord = item.orders[m];
+          if (!ord || (ord.bought || 0) <= 0) return;
+          const dec = Math.min(ord.bought, toRemove);
+          ord.bought -= dec;
+          toRemove -= dec;
+        });
+      }
+
+      const totalReq = state.members.reduce((s, m) => s + ((item.orders[m] && item.orders[m].req) || 0), 0);
+      const totalBought = state.members.reduce((s, m) => s + ((item.orders[m] && item.orders[m].bought) || 0), 0);
+      if (totalReq > 0 && totalBought >= totalReq) item.status = 'done';
+      else if (item.status === 'done' && totalBought < totalReq) item.status = 'pending';
+
       saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, item);
     }
 
@@ -3672,8 +3718,43 @@
         return alert(`已分配總數 (${sumQty}) 不可超過留貨總數 (${resMax})！`);
       }
 
+      const prevResBought = getItemReserveBought(item);
+      const diff = sumQty - prevResBought;
       item.reservePurchasedBy = cleaned;
       item.reserveBought = sumQty;
+      if (!item.orders) item.orders = {};
+
+      if (diff > 0) {
+        let remaining = diff;
+        state.members.forEach(m => {
+          if (remaining <= 0) return;
+          if (!item.orders[m]) item.orders[m] = { req: 0, bought: 0 };
+          const req = Number(item.orders[m].req) || 0;
+          const bought = Number(item.orders[m].bought) || 0;
+          if (req > bought) {
+            const add = Math.min(req - bought, remaining);
+            item.orders[m].bought = bought + add;
+            remaining -= add;
+          }
+        });
+        if (remaining > 0) {
+          const firstTaker = Object.keys(cleaned)[0] || state.members.find(m => (item.orders[m]?.req || 0) > 0) || state.members[0];
+          if (firstTaker) {
+            if (!item.orders[firstTaker]) item.orders[firstTaker] = { req: 0, bought: 0 };
+            item.orders[firstTaker].bought = (Number(item.orders[firstTaker].bought) || 0) + remaining;
+          }
+        }
+      } else if (diff < 0) {
+        let toRemove = Math.abs(diff);
+        state.members.slice().reverse().forEach(m => {
+          if (toRemove <= 0) return;
+          const ord = item.orders[m];
+          if (!ord || (ord.bought || 0) <= 0) return;
+          const dec = Math.min(ord.bought, toRemove);
+          ord.bought -= dec;
+          toRemove -= dec;
+        });
+      }
 
       closeModal();
       saveData(false, `events/${evId}/booths/${boothId}/items/${itemId}`, item);
@@ -4055,9 +4136,7 @@
             }
           });
 
-          // 留貨已取金額計入已購買總額（若跑攤人未在 eventRunners 中，亦補齊墊付統計）
-          boughtTotal += reserveBought * price;
-        });
+          });
       });
 
       const divisionItems = [];
@@ -4268,17 +4347,7 @@
                 mPlanCost += (Number(ord.req) || 0) * price;
                 mBoughtCost += (Number(ord.bought) || 0) * price;
 
-                const resBy = it.reservePurchasedBy || {};
-                const resBought = getItemReserveBought(it);
-                if (resBought > 0) {
-                  const takerSum = Object.values(resBy).reduce((s, c) => s + (Number(c) || 0), 0);
-                  if (takerSum > 0) {
-                    mBoughtCost += ((Number(resBy[m]) || 0) / takerSum) * resBought * price;
-                  } else if (state.members.length > 0) {
-                    mBoughtCost += (resBought * price) / state.members.length;
-                  }
-                }
-              });
+                });
             });
             return `
               <div class="card p-4 cursor-pointer hover:bg-gray-50 transition" onclick="openMemberDetailModal('${m}', '${currentEv.id}')">
@@ -4468,29 +4537,7 @@
               }
             }
 
-            const resBought = getItemReserveBought(it);
-            if (resBought > 0) {
-              const resBy = it.reservePurchasedBy || {};
-              const takerSum = Object.values(resBy).reduce((s, c) => s + (Number(c) || 0), 0);
-              const memberResShareQty = takerSum > 0
-                ? ((Number(resBy[memberName]) || 0) / takerSum) * resBought
-                : (state.members.length > 0 ? resBought / state.members.length : 0);
-
-              if (memberResShareQty > 0) {
-                const memberResCost = memberResShareQty * price;
-                totalBought += memberResCost;
-                if (takerSum > 0) {
-                  Object.entries(resBy).forEach(([rName, rCnt]) => {
-                    if (memberOweRunnerMap[rName] !== undefined) {
-                      memberOweRunnerMap[rName] += ((Number(rCnt) || 0) / takerSum) * memberResCost;
-                    }
-                  });
-                } else if (eventRunners.length > 0) {
-                  const share = memberResCost / eventRunners.length;
-                  eventRunners.forEach(r => { memberOweRunnerMap[r] += share; });
-                }
-              }
-            }
+            // 留貨冊數已於取貨時按需求分配至 orders[memberName].bought，此處不再重複加總金額
           }
         });
       });
