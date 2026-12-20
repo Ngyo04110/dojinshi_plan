@@ -1122,10 +1122,11 @@
             const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
             const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
+            const whiteVeil = dimmed || isFulfilled;
             if (state.runSideBySide) {
-              itemBox.className = `p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}`;
+              itemBox.className = `p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${whiteVeil ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}`;
             } else {
-              itemBox.className = `p-3 rounded-xl transition-all ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}`;
+              itemBox.className = `p-3 rounded-xl transition-all ${whiteVeil ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}`;
             }
 
             const countSpan = itemBox.querySelector('.run-item-count-label');
@@ -3183,8 +3184,9 @@
                 const qtyDisplay = `${displayBoughtNum}/${displayReqNum}`;
                 const qtyColorClass = displayBoughtNum >= displayReqNum ? 'text-[#4A7C6F]' : 'text-[#D96B43]';
 
+                const whiteVeil = dimmed || isFulfilled;
                 return state.runSideBySide ? `
-                  <div class="p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}" data-run-item-id="${it.id}">
+                  <div class="p-2.5 rounded-xl transition-all flex flex-col justify-between gap-2 ${whiteVeil ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}" data-run-item-id="${it.id}">
                     <div class="space-y-1.5">
                       <div class="flex items-start gap-2">
                         <span class="run-item-img-slot contents">${it.itemImage ? renderImgTag(it.itemImage, `${runImgClass} object-cover rounded-lg border border-white shrink-0 transition-all`) : ''}</span>
@@ -3208,7 +3210,7 @@
                     </div>
                   </div>
                 ` : `
-                  <div class="p-3 rounded-xl transition-all ${dimmed ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}" data-run-item-id="${it.id}">
+                  <div class="p-3 rounded-xl transition-all ${whiteVeil ? 'bg-white/80 border border-gray-200 opacity-50' : 'item-box-deep-green'}" data-run-item-id="${it.id}">
                     <div class="flex justify-between items-start mb-2 gap-2">
                       <div class="flex items-center gap-2.5 min-w-0">
                         <span class="run-item-img-slot contents">${it.itemImage ? renderImgTag(it.itemImage, `${runImgClass} object-cover rounded-lg border border-white shrink-0 transition-all`) : ''}</span>
