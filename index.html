@@ -4028,24 +4028,35 @@
         if (isBoothDone) doneBoothsCount++;
 
         items.forEach(it => {
+          const price = Number(it.price) || 0;
           const totalReq = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].req) || 0), 0);
-          const totalBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
+          const ordersBought = state.members.reduce((s, m) => s + ((it.orders && it.orders[m] && it.orders[m].bought) || 0), 0);
+          const reserveBought = getItemReserveBought(it);
+          const totalBought = ordersBought + reserveBought;
           const isDivisionItem = totalBought > 0 && totalBought < totalReq;
 
           if (it.purchasedBy) {
             Object.entries(it.purchasedBy).forEach(([rName, cnt]) => {
-              if (runnerSpentMap[rName] !== undefined) runnerSpentMap[rName] += cnt * it.price;
+              if (runnerSpentMap[rName] !== undefined) runnerSpentMap[rName] += (Number(cnt) || 0) * price;
+            });
+          }
+          if (it.reservePurchasedBy) {
+            Object.entries(it.reservePurchasedBy).forEach(([rName, cnt]) => {
+              if (runnerSpentMap[rName] !== undefined) runnerSpentMap[rName] += (Number(cnt) || 0) * price;
             });
           }
 
           state.members.forEach(m => {
             const ord = (it.orders && it.orders[m]) || { req: 0, bought: 0 };
-            planTotal += ord.req * it.price;
-            boughtTotal += ord.bought * it.price;
+            planTotal += (Number(ord.req) || 0) * price;
+            boughtTotal += (Number(ord.bought) || 0) * price;
             if (it.status === 'pending' && !isDivisionItem) {
-              pendingTotal += Math.max(0, (ord.req - ord.bought) * it.price);
+              pendingTotal += Math.max(0, ((Number(ord.req) || 0) - (Number(ord.bought) || 0)) * price);
             }
           });
+
+          // 留貨已取金額計入已購買總額（若跑攤人未在 eventRunners 中，亦補齊墊付統計）
+          boughtTotal += reserveBought * price;
         });
       });
 
@@ -4252,9 +4263,21 @@
             let mBoughtCost = 0, mPlanCost = 0;
             booths.forEach(b => {
               Object.values(b.items || {}).forEach(it => {
+                const price = Number(it.price) || 0;
                 const ord = (it.orders && it.orders[m]) || { req: 0, bought: 0 };
-                mPlanCost += ord.req * it.price;
-                mBoughtCost += ord.bought * it.price;
+                mPlanCost += (Number(ord.req) || 0) * price;
+                mBoughtCost += (Number(ord.bought) || 0) * price;
+
+                const resBy = it.reservePurchasedBy || {};
+                const resBought = getItemReserveBought(it);
+                if (resBought > 0) {
+                  const takerSum = Object.values(resBy).reduce((s, c) => s + (Number(c) || 0), 0);
+                  if (takerSum > 0) {
+                    mBoughtCost += ((Number(resBy[m]) || 0) / takerSum) * resBought * price;
+                  } else if (state.members.length > 0) {
+                    mBoughtCost += (resBought * price) / state.members.length;
+                  }
+                }
               });
             });
             return `
@@ -4429,18 +4452,43 @@
                 tsuhanBought: ord.tsuhanBought || 0, status: it.status, itemImage: it.itemImage
               });
             }
+            const price = Number(it.price) || 0;
             if (ord.bought > 0) {
               const pBy = it.purchasedBy || {};
-              const totalRunnerBought = Object.values(pBy).reduce((s, c) => s + c, 0);
+              const totalRunnerBought = Object.values(pBy).reduce((s, c) => s + (Number(c) || 0), 0);
               if (totalRunnerBought > 0) {
                 Object.entries(pBy).forEach(([rName, rCnt]) => {
                   if (memberOweRunnerMap[rName] !== undefined) {
-                    memberOweRunnerMap[rName] += (rCnt / totalRunnerBought) * (ord.bought * it.price);
+                    memberOweRunnerMap[rName] += ((Number(rCnt) || 0) / totalRunnerBought) * (ord.bought * price);
                   }
                 });
               } else if (eventRunners.length > 0) {
-                const share = (ord.bought * it.price) / eventRunners.length;
+                const share = (ord.bought * price) / eventRunners.length;
                 eventRunners.forEach(r => { memberOweRunnerMap[r] += share; });
+              }
+            }
+
+            const resBought = getItemReserveBought(it);
+            if (resBought > 0) {
+              const resBy = it.reservePurchasedBy || {};
+              const takerSum = Object.values(resBy).reduce((s, c) => s + (Number(c) || 0), 0);
+              const memberResShareQty = takerSum > 0
+                ? ((Number(resBy[memberName]) || 0) / takerSum) * resBought
+                : (state.members.length > 0 ? resBought / state.members.length : 0);
+
+              if (memberResShareQty > 0) {
+                const memberResCost = memberResShareQty * price;
+                totalBought += memberResCost;
+                if (takerSum > 0) {
+                  Object.entries(resBy).forEach(([rName, rCnt]) => {
+                    if (memberOweRunnerMap[rName] !== undefined) {
+                      memberOweRunnerMap[rName] += ((Number(rCnt) || 0) / takerSum) * memberResCost;
+                    }
+                  });
+                } else if (eventRunners.length > 0) {
+                  const share = memberResCost / eventRunners.length;
+                  eventRunners.forEach(r => { memberOweRunnerMap[r] += share; });
+                }
               }
             }
           }
