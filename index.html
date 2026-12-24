@@ -1607,6 +1607,70 @@
       return booths.some(b => typeof b.customOrdered === 'boolean' && b.customOrdered);
     }
 
+    function normalizeChineseNumeralsForSort(str) {
+      if (!str) return '';
+      const digitMap = {
+        '零': 0, '〇': 0,
+        '一': 1, '壹': 1, '壱': 1, '弌': 1,
+        '二': 2, '貳': 2, '贰': 2, '弐': 2, '兩': 2, '两': 2, '雙': 2, '双': 2,
+        '三': 3, '叁': 3, '參': 3, '参': 3, '仨': 3,
+        '四': 4, '肆': 4,
+        '五': 5, '伍': 5,
+        '六': 6, '陸': 6, '陆': 6,
+        '七': 7, '柒': 7, '漆': 7,
+        '八': 8, '捌': 8,
+        '九': 9, '玖': 9,
+        '廿': 20, '卅': 30, '卌': 40
+      };
+      const unitMap = {
+        '十': 10, '拾': 10,
+        '百': 100, '佰': 100,
+        '千': 1000, '仟': 1000,
+        '萬': 10000, '万': 10000
+      };
+
+      const parseNumChunk = (chunk) => {
+        if (chunk === '仨') return '3';
+        let total = 0;
+        let section = 0;
+        let current = 0;
+        let hasUnit = false;
+
+        for (let i = 0; i < chunk.length; i++) {
+          const ch = chunk[i];
+          if (Object.prototype.hasOwnProperty.call(digitMap, ch)) {
+            current = digitMap[ch];
+          } else if (ch === '萬' || ch === '万') {
+            hasUnit = true;
+            section = (section + (current || (i === 0 ? 1 : 0))) * 10000;
+            total += section;
+            section = 0;
+            current = 0;
+          } else if (Object.prototype.hasOwnProperty.call(unitMap, ch)) {
+            hasUnit = true;
+            const unitVal = unitMap[ch];
+            section += (current === 0 ? 1 : current) * unitVal;
+            current = 0;
+          }
+        }
+        const result = total + section + current;
+        if (!hasUnit && chunk.length > 1 && [...chunk].every(c => Object.prototype.hasOwnProperty.call(digitMap, c))) {
+          return [...chunk].map(c => String(digitMap[c])).join('');
+        }
+        return String(result);
+      };
+
+      return String(str)
+        .replace(/仨/g, '3')
+        .replace(/[零〇一壹壱弌二貳贰弐兩两雙双三叁參参四肆五伍六陸陆七柒漆八捌九玖廿卅卌十拾百佰千仟萬万]+/g, (m) => parseNumChunk(m));
+    }
+
+    function compareBoothCodeAZ(a, b) {
+      const normA = normalizeChineseNumeralsForSort(a || '');
+      const normB = normalizeChineseNumeralsForSort(b || '');
+      return normA.localeCompare(normB, undefined, { numeric: true, sensitivity: 'base' });
+    }
+
     function getSortedBooths(ev, runner = 'all') {
       if (!ev || !ev.booths) return [];
       const list = Object.values(ev.booths);
@@ -1621,7 +1685,7 @@
             if (idxA !== -1 && idxB !== -1) return idxA - idxB;
             if (idxA !== -1) return -1;
             if (idxB !== -1) return 1;
-            return (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' });
+            return compareBoothCodeAZ(a.code, b.code);
           });
         }
       }
@@ -1630,7 +1694,7 @@
         return list.sort((a, b) => (a.order || 0) - (b.order || 0));
       }
 
-      return list.sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' }));
+      return list.sort((a, b) => compareBoothCodeAZ(a.code, b.code));
     }
 
     function toggleEditSideBySide() {
@@ -3892,9 +3956,9 @@
       if (!ev || !ev.booths) return;
       if (!state.runnerOrders[ev.id]) state.runnerOrders[ev.id] = {};
       if (type === 'default') {
-        state.runnerOrders[ev.id][runner] = Object.values(ev.booths).sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' })).map(b => b.id);
+        state.runnerOrders[ev.id][runner] = Object.values(ev.booths).sort((a, b) => compareBoothCodeAZ(a.code, b.code)).map(b => b.id);
       } else if (type === 'az') {
-        state.runnerOrders[ev.id][runner] = Object.values(ev.booths).sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' })).map(b => b.id);
+        state.runnerOrders[ev.id][runner] = Object.values(ev.booths).sort((a, b) => compareBoothCodeAZ(a.code, b.code)).map(b => b.id);
       } else {
         const otherOrder = state.runnerOrders[ev.id][type] || getSortedBooths(ev, type).map(b => b.id);
         state.runnerOrders[ev.id][runner] = [...otherOrder];
@@ -4544,9 +4608,9 @@
 
       sashiireList.sort((a, b) => (a.given === b.given ? 0 : a.given ? 1 : -1));
       const sortAzByBoothAndItem = (a, b) => {
-        const codeCmp = (a.boothCode || '').localeCompare(b.boothCode || '', undefined, { numeric: true, sensitivity: 'base' });
+        const codeCmp = compareBoothCodeAZ(a.boothCode, b.boothCode);
         if (codeCmp !== 0) return codeCmp;
-        return (a.itemName || '').localeCompare(b.itemName || '', undefined, { numeric: true, sensitivity: 'base' });
+        return compareBoothCodeAZ(a.itemName, b.itemName);
       };
       memberItems.sort(sortAzByBoothAndItem);
       pendingOrMissedItems.sort(sortAzByBoothAndItem);
@@ -5119,9 +5183,9 @@
       });
 
       memberItems.sort((a, b) => {
-        const codeCmp = (a.boothCode || '').localeCompare(b.boothCode || '', undefined, { numeric: true, sensitivity: 'base' });
+        const codeCmp = compareBoothCodeAZ(a.boothCode, b.boothCode);
         if (codeCmp !== 0) return codeCmp;
-        return (a.itemName || '').localeCompare(b.itemName || '', undefined, { numeric: true, sensitivity: 'base' });
+        return compareBoothCodeAZ(a.itemName, b.itemName);
       });
 
       return { allEvents, memberItems, memberSashiire, memberTags };
